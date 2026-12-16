@@ -417,6 +417,15 @@ namespace TinyJSON
       return _options;
     }
 
+    const std::shared_ptr<const parse_options>& shared_options() const
+    {
+      if (!_shared_options)
+      {
+        _shared_options = std::make_shared<const parse_options>(_options);
+      }
+      return _shared_options;
+    }
+
   protected:
     void free_exception_message() noexcept
     {
@@ -428,7 +437,8 @@ namespace TinyJSON
     }
 
     char* _exception_message;
-    parse_options _options;
+    const parse_options& _options;
+    mutable std::shared_ptr<const parse_options> _shared_options;
     unsigned int _depth;
     const TJCHAR* _source_begin;
     int _line;
@@ -2279,7 +2289,7 @@ namespace TinyJSON
         return nullptr;
       }
 
-      return TJValueComment::move(result, parse_result.options());
+      return TJValueComment::move(result, parse_result.shared_options());
     }
 
     static TJCHAR* try_continue_read_string(const TJCHAR*& p, ParseResult& parse_result, TJCHAR quote_char)
@@ -2428,7 +2438,7 @@ namespace TinyJSON
       p += 3;
 
       // all good.
-      return new TJValueBoolean(true, parse_result.options());
+      return new TJValueBoolean(true, parse_result.shared_options());
     }
 
     static TJValue* try_continue_read_false(const TJCHAR*& p, ParseResult& parse_result)
@@ -2453,7 +2463,7 @@ namespace TinyJSON
       p += 4;
 
       // all good.
-      return new TJValueBoolean(false, parse_result.options());
+      return new TJValueBoolean(false, parse_result.shared_options());
     }
 
     static TJValue* try_continue_read_null(const TJCHAR*& p, ParseResult& parse_result)
@@ -2474,10 +2484,10 @@ namespace TinyJSON
       p += 3;
 
       // all good.
-      return new TJValueNull(parse_result.options());
+      return new TJValueNull(parse_result.shared_options());
     }
 
-    static TJValue* try_create_number_from_float(long double value, const parse_options& options = {})
+    static TJValue* try_create_number_from_float(long double value, const TJValue::shared_parse_options& options)
     {
       auto is_negative = false;
       if (value < 0)
@@ -2603,7 +2613,7 @@ namespace TinyJSON
       fraction_exponent = best_digits;
     }
 
-    static TJValue* try_create_number_from_parts_no_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts_no_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const TJValue::shared_parse_options& options)
     {
       if (unsigned_fraction == 0)
       {
@@ -2708,7 +2718,7 @@ namespace TinyJSON
     /// <param name="exponent">The signed exponent</param>
     /// <param name="options"></param>
     /// <returns></returns>
-    static TJValue* create_number_from_parts_as_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const int exponent, const parse_options& options = {})
+    static TJValue* create_number_from_parts_as_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const int exponent, const TJValue::shared_parse_options& options)
     {
       const auto& max_number_of_digits = static_cast<unsigned int>(TJ_MAX_NUMBER_OF_DIGGITS);
       if (unsigned_whole_number == 0)
@@ -2773,7 +2783,7 @@ namespace TinyJSON
         is_negative, options);
     }
 
-    static TJValue* try_create_number_from_parts_positive_exponent_no_whole_number(const bool& is_negative, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts_positive_exponent_no_whole_number(const bool& is_negative, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const TJValue::shared_parse_options& options)
     {
       if (exponent >= fraction_exponent)
       {
@@ -2804,7 +2814,7 @@ namespace TinyJSON
       return create_number_from_parts_as_exponent(is_negative, 0ull, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), options);
     }
 
-    static TJValue* try_create_number_from_parts_positive_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts_positive_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const TJValue::shared_parse_options& options)
     {
       const auto number_of_digit_whole = get_number_of_digits(unsigned_whole_number);
 
@@ -2862,7 +2872,7 @@ namespace TinyJSON
       return create_number_from_parts_as_exponent(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), options);
     }
 
-    static TJValue* try_create_number_from_parts_negative_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts_negative_exponent(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const TJValue::shared_parse_options& options)
     {
       // if the number is something like 123.456 with e=2
       // then the number will become 12345.6 e=0
@@ -2923,7 +2933,7 @@ namespace TinyJSON
       return create_number_from_parts_as_exponent(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, -1 * static_cast<int>(exponent), options);
     }
 
-    static TJValue* try_create_number_from_parts_negative_exponent_no_whole_number(const bool& is_negative, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts_negative_exponent_no_whole_number(const bool& is_negative, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const unsigned int exponent, const TJValue::shared_parse_options& options)
     {
       //
       // remember that this is a negative exponent ...
@@ -2956,7 +2966,7 @@ namespace TinyJSON
         is_negative, options);
     }
 
-    static TJValue* try_create_number_from_parts(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const int exponent, const parse_options& options = {})
+    static TJValue* try_create_number_from_parts(const bool& is_negative, const unsigned long long& unsigned_whole_number, const unsigned long long& unsigned_fraction, const unsigned int fraction_exponent, const int exponent, const TJValue::shared_parse_options& options)
     {
       // no exponent number is int or float
       if (exponent == 0)
@@ -3199,7 +3209,7 @@ namespace TinyJSON
       return p[0] == '0' && p[1] != '.';
     }
 
-    static TJValue* try_read_hex_number(const TJCHAR*& p, bool is_negative, const parse_options& options)
+    static TJValue* try_read_hex_number(const TJCHAR*& p, bool is_negative, const TJValue::shared_parse_options& options)
     {
       p += 2; // skip 0x
       const TJCHAR* start = p;
@@ -3221,19 +3231,19 @@ namespace TinyJSON
       return new TJValueNumberInt(is_negative ? -1 * decimal : decimal, options);
     }
 
-    static TJValue* try_read_special_number(const TJCHAR*& p, bool is_negative, const parse_options& options)
+    static TJValue* try_read_special_number(const TJCHAR*& p, bool is_negative, ParseResult& parse_result)
     {
-      if (options.specification != parse_options::json5_1_0_0) return nullptr;
+      if (parse_result.options().specification != parse_options::json5_1_0_0) return nullptr;
 
       if (TJHelper::starts_with(p, TJCHARPREFIX("NaN")))
       {
         p += 3;
-        return new TJValueNumberFloat(std::numeric_limits<long double>::quiet_NaN(), options);
+        return new TJValueNumberFloat(std::numeric_limits<long double>::quiet_NaN(), parse_result.shared_options());
       }
       if (TJHelper::starts_with(p, TJCHARPREFIX("Infinity")))
       {
         p += 8;
-        return new TJValueNumberFloat(is_negative ? -1.0L * std::numeric_limits<long double>::infinity() : std::numeric_limits<long double>::infinity(), options);
+        return new TJValueNumberFloat(is_negative ? -1.0L * std::numeric_limits<long double>::infinity() : std::numeric_limits<long double>::infinity(), parse_result.shared_options());
       }
       return nullptr;
     }
@@ -3259,13 +3269,13 @@ namespace TinyJSON
       }
 
       // JSON5 Special values
-      auto special = try_read_special_number(p, is_negative, parse_result.options());
+      auto special = try_read_special_number(p, is_negative, parse_result);
       if (special) return special;
 
       // JSON5 Hexadecimal
       if (parse_result.options().specification == parse_options::json5_1_0_0 && *p == '0' && (*(p + 1) == 'x' || *(p + 1) == 'X'))
       {
-        return try_read_hex_number(p, is_negative, parse_result.options());
+        return try_read_hex_number(p, is_negative, parse_result.shared_options());
       }
 
       // then try and read the digit(s).
@@ -3393,7 +3403,7 @@ namespace TinyJSON
         parse_result.assign_exception_message(number_start, "Number exponent is out of range.");
         return nullptr;
       }
-      return try_create_number_from_parts(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), parse_result.options());
+      return try_create_number_from_parts(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), parse_result.shared_options());
     }
 
     /// <summary>
@@ -3483,7 +3493,7 @@ namespace TinyJSON
         delete[] key;
         return nullptr;
       }
-      return TJMember::move(key, value, parse_result.options());
+      return TJMember::move(key, value);
     }
 
     /// <summary>
@@ -3537,7 +3547,7 @@ namespace TinyJSON
             return nullptr;
           }
           TJCHAR* empty_key = nullptr;
-          auto member = TJMember::move(empty_key, comment, parse_result.options());
+          auto member = TJMember::move(empty_key, comment);
           move_member_to_members(member, members, parse_result, p);
           // we are NOT waiting for a string, and we are NOT after a string
           // so that we can find the next actual member or comma or end.
@@ -3558,7 +3568,7 @@ namespace TinyJSON
 
           // we are done, we found it.
           // we give the ownership of the members over.
-          return TJValueObject::move(members, parse_result.options());
+          return TJValueObject::move(members, parse_result.shared_options());
 
         case TJ_ESCAPE_SINGLE_QUOTATION:
         {
@@ -3752,7 +3762,7 @@ namespace TinyJSON
 
           // we are done, we found it.
           // we give the ownership of the members over.
-          return TJValueArray::move(values, parse_result.options());
+          return TJValueArray::move(values, parse_result.shared_options());
 
           TJ_CASE_COMMA
             if (waiting_for_a_value)
@@ -3856,7 +3866,7 @@ namespace TinyJSON
 
           // whave read the string
           // no need to try and move further forward.
-          return TJValueString::move(string_value, parse_result.options());
+          return TJValueString::move(string_value, parse_result.shared_options());
         }
 
         case 't':
@@ -4003,7 +4013,7 @@ namespace TinyJSON
         //  ERROR: Could not read the value, the error was logged.
         return nullptr;
       }
-      return TJMember::move(string_value, value, parse_result.options());
+      return TJMember::move(string_value, value);
     }
 
     /// <summary>
@@ -4419,14 +4429,13 @@ namespace TinyJSON
   ///////////////////////////////////////
   /// TJMember
   TJMember::TJMember(const TJMember& src) :
-    TJMember(src._string, src._value, src._parse_options)
+    TJMember(src._string, src._value)
   {
   }
 
   TJMember::TJMember(TJMember&& src) noexcept :
     _string(src._string),
-    _value(src._value),
-    _parse_options(std::move(src._parse_options))
+    _value(src._value)
   {
     src._string = nullptr;
     src._value = nullptr;
@@ -4448,7 +4457,6 @@ namespace TinyJSON
       {
         _value = src._value->clone();
       }
-      _parse_options = src._parse_options;
     }
     return *this;
   }
@@ -4461,17 +4469,15 @@ namespace TinyJSON
       free_value();
       _string = src._string;
       _value = src._value;
-      _parse_options = std::move(src._parse_options);
       src._string = nullptr;
       src._value = nullptr;
     }
     return *this;
   }
 
-  TJMember::TJMember(const TJCHAR* string, const TJValue* value, const parse_options& options) :
+  TJMember::TJMember(const TJCHAR* string, const TJValue* value) :
     _string(nullptr),
-    _value(nullptr),
-    _parse_options(options)
+    _value(nullptr)
   {
     if (string != nullptr)
     {
@@ -4483,6 +4489,12 @@ namespace TinyJSON
     {
       _value = value->clone();
     }
+  }
+
+  TJMember::TJMember(const TJCHAR* string, const TJValue* value, const parse_options& options) :
+    TJMember(string, value)
+  {
+    (void)options;
   }
 
   /// <summary>
@@ -4498,15 +4510,21 @@ namespace TinyJSON
     value = nullptr;
   }
 
-  TJMember* TJMember::move(TJCHAR*& string, TJValue*& value, const parse_options& options)
+  TJMember* TJMember::move(TJCHAR*& string, TJValue*& value)
   {
-    auto member = new TJMember(nullptr, nullptr, options);
+    auto member = new TJMember(nullptr, nullptr);
     member->_string = string;
     member->_value = value;
 
     value = nullptr;
     string = nullptr;
     return member;
+  }
+
+  TJMember* TJMember::move(TJCHAR*& string, TJValue*& value, const parse_options& options)
+  {
+    (void)options;
+    return move(string, value);
   }
 
   TJMember::~TJMember()
@@ -4556,10 +4574,38 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue
+  TJValue::TJValue() noexcept :
+    _parse_options(nullptr),
+    _last_dump(nullptr)
+  {
+  }
+
   TJValue::TJValue(const parse_options& options) :
+    _parse_options(std::make_shared<const parse_options>(options)),
+    _last_dump(nullptr)
+  {
+  }
+
+  TJValue::TJValue(const shared_parse_options& options) noexcept :
     _parse_options(options),
     _last_dump(nullptr)
   {
+  }
+
+  const parse_options& TJValue::default_parse_options()
+  {
+    static const parse_options defaults = {};
+    return defaults;
+  }
+
+  const parse_options& TJValue::get_parse_options() const noexcept
+  {
+    return _parse_options ? *_parse_options : default_parse_options();
+  }
+
+  void TJValue::internal_set_parse_options(const shared_parse_options& options)
+  {
+    _parse_options = options;
   }
 
   TJValue::TJValue(const TJValue& other) :
@@ -4622,7 +4668,7 @@ namespace TinyJSON
 
   void TJValue::set_parse_options(const parse_options& options)
   {
-    _parse_options = options;
+    internal_set_parse_options(std::make_shared<const parse_options>(options));
   }
 
   const TJValue& TJValue::null_value()
@@ -4643,7 +4689,7 @@ namespace TinyJSON
       }
     }
 
-    if (_parse_options.throw_exception)
+    if (get_parse_options().throw_exception)
     {
       throw TJParseException("Key not found");
     }
@@ -4660,7 +4706,12 @@ namespace TinyJSON
 
   void TJValueObject::set_parse_options(const parse_options& options)
   {
-    TJValue::set_parse_options(options);
+    internal_set_parse_options(std::make_shared<const parse_options>(options));
+  }
+
+  void TJValueObject::internal_set_parse_options(const shared_parse_options& options)
+  {
+    TJValue::internal_set_parse_options(options);
     if (nullptr != _members)
     {
       for (unsigned int i = 0; i < _members->size(); ++i)
@@ -4668,8 +4719,7 @@ namespace TinyJSON
         auto m = _members->at(i);
         if (nullptr != m && nullptr != m->_value)
         {
-          m->_parse_options = options;
-          m->_value->set_parse_options(options);
+          m->_value->internal_set_parse_options(options);
         }
       }
     }
@@ -4677,7 +4727,12 @@ namespace TinyJSON
 
   void TJValueArray::set_parse_options(const parse_options& options)
   {
-    TJValue::set_parse_options(options);
+    internal_set_parse_options(std::make_shared<const parse_options>(options));
+  }
+
+  void TJValueArray::internal_set_parse_options(const shared_parse_options& options)
+  {
+    TJValue::internal_set_parse_options(options);
     if (nullptr != _values)
     {
       for (unsigned int i = 0; i < _values->size(); ++i)
@@ -4685,7 +4740,7 @@ namespace TinyJSON
         auto v = _values->at(i);
         if (nullptr != v)
         {
-          v->set_parse_options(options);
+          v->internal_set_parse_options(options);
         }
       }
     }
@@ -4819,9 +4874,10 @@ namespace TinyJSON
       return boolean_object->is_true();
     }
 
-    if (_parse_options.strict)
+    const parse_options& options = get_parse_options();
+    if (options.strict)
     {
-      ParseResult _parse_result(_parse_options);
+      ParseResult _parse_result(options);
       _parse_result.assign_exception_message_and_throw("The value is not a boolean!");
     }
 
@@ -4833,7 +4889,7 @@ namespace TinyJSON
     auto string_object = dynamic_cast<const TJValueString*>(this);
     if (nullptr != string_object)
     {
-      ParseResult _parse_result_str(_parse_options);
+      ParseResult _parse_result_str(options);
       _parse_result_str.assign_exception_message_and_throw("String cannot be converteed to boolean!");
     }
     if (!is_number())
@@ -4852,9 +4908,10 @@ namespace TinyJSON
       return number_object->get_float();
     }
 
-    if (_parse_options.strict)
+    const parse_options& options = get_parse_options();
+    if (options.strict)
     {
-      ParseResult _parse_result(_parse_options);
+      ParseResult _parse_result(options);
       _parse_result.assign_exception_message_and_throw("The value is not a number!");
     }
 
@@ -4866,7 +4923,7 @@ namespace TinyJSON
     auto string_object = dynamic_cast<const TJValueString*>(this);
     if (nullptr != string_object)
     {
-      ParseResult _parse_result_str(_parse_options);
+      ParseResult _parse_result_str(options);
       _parse_result_str.assign_exception_message_and_throw("String cannot be converteed to number!");
     }
     auto boolean_object = dynamic_cast<const TJValueBoolean*>(this);
@@ -4885,9 +4942,10 @@ namespace TinyJSON
       return number_object->get_number();
     }
 
-    if (_parse_options.strict)
+    const parse_options& options = get_parse_options();
+    if (options.strict)
     {
-      ParseResult _parse_result(_parse_options);
+      ParseResult _parse_result(options);
       _parse_result.assign_exception_message_and_throw("The value is not a number!");
     }
 
@@ -4899,7 +4957,7 @@ namespace TinyJSON
     auto string_object = dynamic_cast<const TJValueString*>(this);
     if (nullptr != string_object)
     {
-      ParseResult _parse_result_str(_parse_options);
+      ParseResult _parse_result_str(options);
       _parse_result_str.assign_exception_message_and_throw("String cannot be converteed to number!");
     }
 
@@ -4943,9 +5001,10 @@ namespace TinyJSON
       return string_object->raw_value();
     }
 
-    if (_parse_options.strict)
+    const parse_options& options = get_parse_options();
+    if (options.strict)
     {
-      ParseResult _parse_result(_parse_options);
+      ParseResult _parse_result(options);
       _parse_result.assign_exception_message_and_throw("The value is not a string!");
     }
 
@@ -4962,7 +5021,7 @@ namespace TinyJSON
 
     if (is_array() || is_object())
     {
-      ParseResult _parse_result_obj(_parse_options);
+      ParseResult _parse_result_obj(options);
       _parse_result_obj.assign_exception_message_and_throw("Arrays and objects cannot be converteed to string!");
     }
     auto number = static_cast<const TJValueNumber*>(this);
@@ -4971,7 +5030,31 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue string
+  TJValueString::TJValueString(const TJCHAR* value) :
+    TJValue(),
+    _value(nullptr)
+  {
+    if (value != nullptr)
+    {
+      const auto& length = TJHelper::string_length(value);
+      _value = new TJCHAR[length + 1];
+      TJHelper::copy_string(value, _value, length);
+    }
+  }
+
   TJValueString::TJValueString(const TJCHAR* value, const parse_options& options) :
+    TJValue(options),
+    _value(nullptr)
+  {
+    if (value != nullptr)
+    {
+      const auto& length = TJHelper::string_length(value);
+      _value = new TJCHAR[length + 1];
+      TJHelper::copy_string(value, _value, length);
+    }
+  }
+
+  TJValueString::TJValueString(const TJCHAR* value, const shared_parse_options& options) :
     TJValue(options),
     _value(nullptr)
   {
@@ -5035,7 +5118,23 @@ namespace TinyJSON
     free_value();
   }
 
+  TJValueString* TJValueString::move(TJCHAR*& value)
+  {
+    auto string = new TJValueString(nullptr);
+    string->_value = value;
+    value = nullptr;
+    return string;
+  }
+
   TJValueString* TJValueString::move(TJCHAR*& value, const parse_options& options)
+  {
+    auto string = new TJValueString(nullptr, options);
+    string->_value = value;
+    value = nullptr;
+    return string;
+  }
+
+  TJValueString* TJValueString::move(TJCHAR*& value, const shared_parse_options& options)
   {
     auto string = new TJValueString(nullptr, options);
     string->_value = value;
@@ -5221,7 +5320,19 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue true
+  TJValueBoolean::TJValueBoolean(bool is_true) noexcept :
+    TJValue(),
+    _is_true(is_true)
+  {
+  }
+
   TJValueBoolean::TJValueBoolean(bool is_true, const parse_options& options) :
+    TJValue(options),
+    _is_true(is_true)
+  {
+  }
+
+  TJValueBoolean::TJValueBoolean(bool is_true, const shared_parse_options& options) noexcept :
     TJValue(options),
     _is_true(is_true)
   {
@@ -5297,7 +5408,17 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue null
+  TJValueNull::TJValueNull() noexcept :
+    TJValue()
+  {
+  }
+
   TJValueNull::TJValueNull(const parse_options& options) :
+    TJValue(options)
+  {
+  }
+
+  TJValueNull::TJValueNull(const shared_parse_options& options) noexcept :
     TJValue(options)
   {
   }
@@ -5363,7 +5484,21 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueObject
+  TJValueObject::TJValueObject() noexcept :
+    TJValue(),
+    TJNumberedValues(),
+    _members(nullptr)
+  {
+  }
+
   TJValueObject::TJValueObject(const parse_options& options) :
+    TJValue(options),
+    TJNumberedValues(),
+    _members(nullptr)
+  {
+  }
+
+  TJValueObject::TJValueObject(const shared_parse_options& options) noexcept :
     TJValue(options),
     TJNumberedValues(),
     _members(nullptr)
@@ -5388,7 +5523,7 @@ namespace TinyJSON
       for (unsigned int i = 0; i < size; ++i)
       {
         const auto& member = other._members->at(i);
-        _members->set(new TJMember(*member), _parse_options);
+        _members->set(new TJMember(*member), get_parse_options());
       }
 #endif
     }
@@ -5422,7 +5557,7 @@ namespace TinyJSON
         for (unsigned int i = 0; i < size; ++i)
         {
           const auto& member = other._members->at(i);
-          _members->set(new TJMember(*member), _parse_options);
+          _members->set(new TJMember(*member), get_parse_options());
         }
 #endif
       }
@@ -5486,7 +5621,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_string = new TJValueString(value, _parse_options);
     member->move_value(value_string);
     move_member_to_members(member);
@@ -5504,7 +5639,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_null = new TJValueNull(_parse_options);
     member->move_value(value_null);
     move_member_to_members(member);
@@ -5523,7 +5658,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     auto clone = value->clone();
     member->move_value(clone);
     move_member_to_members(member);
@@ -5542,7 +5677,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_int = new TJValueNumberInt(value, _parse_options);
     member->move_value(value_int);
     move_member_to_members(member);
@@ -5561,7 +5696,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_number = TJHelper::try_create_number_from_float(value, _parse_options);
     member->move_value(value_number);
     move_member_to_members(member);
@@ -5580,13 +5715,29 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_boolean = new TJValueBoolean(value, _parse_options);
     member->move_value(value_boolean);
     move_member_to_members(member);
   }
 
+  TJValueObject* TJValueObject::move(TJDICTIONARY*& members)
+  {
+    auto object = new TJValueObject();
+    object->_members = members;
+    members = nullptr;
+    return object;
+  }
+
   TJValueObject* TJValueObject::move(TJDICTIONARY*& members, const parse_options& options)
+  {
+    auto object = new TJValueObject(options);
+    object->_members = members;
+    members = nullptr;
+    return object;
+  }
+
+  TJValueObject* TJValueObject::move(TJDICTIONARY*& members, const shared_parse_options& options)
   {
     auto object = new TJValueObject(options);
     object->_members = members;
@@ -5639,10 +5790,11 @@ namespace TinyJSON
 
     msg[total_len] = 0;
 
+    const parse_options& options = get_parse_options();
     if (type == parse_options::message_type::fatal)
     {
-      _parse_options.callback_function(parse_options::message_type::fatal, msg, -1, -1);
-      if (_parse_options.throw_exception)
+      options.callback_function(parse_options::message_type::fatal, msg, -1, -1);
+      if (options.throw_exception)
       {
 #if TJ_USE_CHAR == 1
         TJParseException ex(msg);
@@ -5656,7 +5808,7 @@ namespace TinyJSON
     }
     else
     {
-      _parse_options.callback_function(type, msg, -1, -1);
+      options.callback_function(type, msg, -1, -1);
     }
 
     delete[] msg;
@@ -5667,7 +5819,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return Optional<long double>();
     }
     return Optional<long double>(value->get_raw_float());
@@ -5678,7 +5830,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return Optional<long long>();
     }
     return Optional<long long>(value->get_raw_number());
@@ -5689,7 +5841,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return Optional<std::vector<long double>>();
     }
     return Optional<std::vector<long double>>(value->get_raw_floats());
@@ -5700,7 +5852,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return Optional<std::vector<long long>>();
     }
     return Optional<std::vector<long long>>(value->get_raw_numbers());
@@ -5711,7 +5863,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return TJCHARPREFIX("");
     }
     return value->get_string();
@@ -5722,7 +5874,7 @@ namespace TinyJSON
     auto value = try_get_value(key, case_sensitive);
     if (nullptr == value)
     {
-      raise_key_not_found(key, _parse_options.strict);
+      raise_key_not_found(key, get_parse_options().strict);
       return false;
     }
     return value->get_boolean();
@@ -5735,7 +5887,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
     for (const auto& value : values)
@@ -5753,7 +5905,7 @@ namespace TinyJSON
       _members = new TJDICTIONARY();
     }
 
-    auto member = new TJMember(key, nullptr, _parse_options);
+    auto member = new TJMember(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
     for (const auto& value : values)
@@ -5782,10 +5934,11 @@ namespace TinyJSON
       }
 #else
       auto size = _members->size();
+      const parse_options& options = get_parse_options();
       for (unsigned int i = 0; i < size; ++i)
       {
         const auto& member = _members->at(i);
-        members->set(new TJMember(*member), _parse_options);
+        members->set(new TJMember(*member), options);
       }
 #endif
       object->_members = members;
@@ -6080,7 +6233,7 @@ namespace TinyJSON
     if (TJHelper::move_member_to_members(member, _members))
     {
       // there is no position in a source when the member is moved outside of parsing.
-      _parse_options.callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
+      get_parse_options().callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
     }
     TJNumberedValues::reset_number_of_items();
   }
@@ -6167,7 +6320,21 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueArray
+  TJValueArray::TJValueArray() noexcept :
+    TJValue(),
+    TJNumberedValues(),
+    _values(nullptr)
+  {
+  }
+
   TJValueArray::TJValueArray(const parse_options & options) :
+    TJValue(options),
+    TJNumberedValues(),
+    _values(nullptr)
+  {
+  }
+
+  TJValueArray::TJValueArray(const shared_parse_options & options) noexcept :
     TJValue(options),
     TJNumberedValues(),
     _values(nullptr)
@@ -6252,7 +6419,23 @@ namespace TinyJSON
     free_values();
   }
 
+  TJValueArray* TJValueArray::move(TJLIST * &values)
+  {
+    auto value = new TJValueArray();
+    value->_values = values;
+    values = nullptr;
+    return value;
+  }
+
   TJValueArray* TJValueArray::move(TJLIST * &values, const parse_options & options)
+  {
+    auto value = new TJValueArray(options);
+    value->_values = values;
+    values = nullptr;
+    return value;
+  }
+
+  TJValueArray* TJValueArray::move(TJLIST * &values, const shared_parse_options & options)
   {
     auto value = new TJValueArray(options);
     value->_values = values;
@@ -6636,7 +6819,7 @@ namespace TinyJSON
       }
       if (!value->is_number())
       {
-        ParseResult _parse_result(_parse_options);
+        ParseResult _parse_result(get_parse_options());
         assign_array_value_not_a_number_and_throw(_parse_result, *value, item_index);
         ++item_index;
         continue;
@@ -6664,7 +6847,7 @@ namespace TinyJSON
       }
       if (!value->is_number())
       {
-        ParseResult _parse_result(_parse_options);
+        ParseResult _parse_result(get_parse_options());
         assign_array_value_not_a_number_and_throw(_parse_result, *value, item_index);
         ++item_index;
         continue;
@@ -6782,7 +6965,19 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue Number
+  TJValueNumber::TJValueNumber(const bool is_negative) noexcept :
+    TJValue(),
+    _is_negative(is_negative)
+  {
+  }
+
   TJValueNumber::TJValueNumber(const bool is_negative, const parse_options & options) :
+    TJValue(options),
+    _is_negative(is_negative)
+  {
+  }
+
+  TJValueNumber::TJValueNumber(const bool is_negative, const shared_parse_options & options) noexcept :
     TJValue(options),
     _is_negative(is_negative)
   {
@@ -6851,7 +7046,7 @@ namespace TinyJSON
       return static_cast<long double>(value_exponent->get_number());
     }
 
-    ParseResult _parse_result(_parse_options);
+    ParseResult _parse_result(get_parse_options());
     _parse_result.assign_exception_message_and_throw("The value is not a number!");
     return 0.0L;
   }
@@ -6900,7 +7095,7 @@ namespace TinyJSON
       return clamp_long_double_to_long_long(value_exponent->get_number());
     }
 
-    ParseResult _parse_result(_parse_options);
+    ParseResult _parse_result(get_parse_options());
     _parse_result.assign_exception_message_and_throw("The value is not a number!");
     return 0LL;
   }
@@ -6908,13 +7103,37 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue whole Number
+  TJValueNumberInt::TJValueNumberInt(const unsigned long long& number, const bool is_negative) noexcept :
+    TJValueNumber(is_negative),
+    _number(number)
+  {
+  }
+
   TJValueNumberInt::TJValueNumberInt(const unsigned long long& number, const bool is_negative, const parse_options & options) :
     TJValueNumber(is_negative, options),
     _number(number)
   {
   }
 
+  TJValueNumberInt::TJValueNumberInt(const unsigned long long& number, const bool is_negative, const shared_parse_options & options) noexcept :
+    TJValueNumber(is_negative, options),
+    _number(number)
+  {
+  }
+
+  TJValueNumberInt::TJValueNumberInt(const long long& number) noexcept :
+    TJValueNumber(number < 0),
+    _number(number < 0 ? -1 * static_cast<unsigned long long>(number) : static_cast<unsigned long long>(number))
+  {
+  }
+
   TJValueNumberInt::TJValueNumberInt(const long long& number, const parse_options & options) :
+    TJValueNumber(number < 0, options),
+    _number(number < 0 ? -1 * static_cast<unsigned long long>(number) : static_cast<unsigned long long>(number))
+  {
+  }
+
+  TJValueNumberInt::TJValueNumberInt(const long long& number, const shared_parse_options & options) noexcept :
     TJValueNumber(number < 0, options),
     _number(number < 0 ? -1 * static_cast<unsigned long long>(number) : static_cast<unsigned long long>(number))
   {
@@ -7008,6 +7227,15 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue float Number
+  TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative) noexcept :
+    TJValueNumber(is_negative),
+    _string(nullptr),
+    _number(number),
+    _fraction(fraction),
+    _fraction_exponent(fraction_exponent)
+  {
+  }
+
   TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative, const parse_options & options) :
     TJValueNumber(is_negative, options),
     _string(nullptr),
@@ -7017,7 +7245,26 @@ namespace TinyJSON
   {
   }
 
+  TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative, const shared_parse_options & options) noexcept :
+    TJValueNumber(is_negative, options),
+    _string(nullptr),
+    _number(number),
+    _fraction(fraction),
+    _fraction_exponent(fraction_exponent)
+  {
+  }
+
+  TJValueNumberFloat::TJValueNumberFloat(long double number) :
+    TJValueNumberFloat(number, shared_parse_options())
+  {
+  }
+
   TJValueNumberFloat::TJValueNumberFloat(long double number, const parse_options & options) :
+    TJValueNumberFloat(number, std::make_shared<const parse_options>(options))
+  {
+  }
+
+  TJValueNumberFloat::TJValueNumberFloat(long double number, const shared_parse_options & options) :
     TJValueNumber(number < 0.0L, options),
     _string(nullptr),
     _number(0),
@@ -7210,7 +7457,27 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValue float Number
+  TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative) noexcept :
+    TJValueNumber(is_negative),
+    _string(nullptr),
+    _number(number),
+    _fraction(fraction),
+    _fraction_exponent(fraction_exponent),
+    _exponent(exponent)
+  {
+  }
+
   TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative, const parse_options & options) :
+    TJValueNumber(is_negative, options),
+    _string(nullptr),
+    _number(number),
+    _fraction(fraction),
+    _fraction_exponent(fraction_exponent),
+    _exponent(exponent)
+  {
+  }
+
+  TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative, const shared_parse_options & options) noexcept :
     TJValueNumber(is_negative, options),
     _string(nullptr),
     _number(number),
@@ -7367,7 +7634,17 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueComment
+  TJValueComment::TJValueComment(const TJCHAR* value) :
+    TJValueComment(value, shared_parse_options())
+  {
+  }
+
   TJValueComment::TJValueComment(const TJCHAR* value, const parse_options& options) :
+    TJValueComment(value, std::make_shared<const parse_options>(options))
+  {
+  }
+
+  TJValueComment::TJValueComment(const TJCHAR* value, const shared_parse_options& options) :
     TJValue(options),
     _value(nullptr)
   {
@@ -7451,7 +7728,23 @@ namespace TinyJSON
     return new TJValueComment(*this);
   }
 
+  TJValueComment* TJValueComment::move(TJCHAR*& value)
+  {
+    auto comment = new TJValueComment(nullptr);
+    comment->_value = value;
+    value = nullptr;
+    return comment;
+  }
+
   TJValueComment* TJValueComment::move(TJCHAR*& value, const parse_options& options)
+  {
+    auto comment = new TJValueComment(nullptr, options);
+    comment->_value = value;
+    value = nullptr;
+    return comment;
+  }
+
+  TJValueComment* TJValueComment::move(TJCHAR*& value, const shared_parse_options& options)
   {
     auto comment = new TJValueComment(nullptr, options);
     comment->_value = value;

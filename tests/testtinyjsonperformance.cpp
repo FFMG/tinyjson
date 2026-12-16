@@ -226,3 +226,91 @@ TEST(TestPerformanceP1, LargeObjectWithJson5Comments)
 
   delete root;
 }
+
+TEST(TestPerformanceP2, NodeSizesDoNotEmbedParseOptions)
+{
+  // Neither TJValue nor TJMember should embed a full parse_options (which contains std::function).
+  ASSERT_LT(sizeof(TinyJSON::TJValue), sizeof(TinyJSON::parse_options));
+  ASSERT_LT(sizeof(TinyJSON::TJMember), sizeof(TinyJSON::parse_options));
+}
+
+TEST(TestPerformanceP2, SharedParseOptionsOutliveCallerOptions)
+{
+  int callback_count = 0;
+  TinyJSON::TJValue* root = nullptr;
+  {
+    TinyJSON::parse_options opts = {};
+    opts.strict = true;
+    opts.throw_exception = true;
+    opts.callback_function = [&callback_count](TinyJSON::parse_options::message_type, const char*, int, int)
+    {
+      ++callback_count;
+    };
+    root = TinyJSON::TJ::parse(R"({"child": {"flag": true, "arr": [1, "bad"]}})", opts);
+  }
+  // opts is now out of scope; all nodes must still share the options safely.
+  ASSERT_NE(nullptr, root);
+
+  const auto* root_obj = dynamic_cast<const TinyJSON::TJValueObject*>(root);
+  ASSERT_NE(nullptr, root_obj);
+
+  const auto* child_obj = dynamic_cast<const TinyJSON::TJValueObject*>(root_obj->try_get_value("child"));
+  ASSERT_NE(nullptr, child_obj);
+
+  // Strict missing key on child should fire callback and throw.
+  ASSERT_THROW((void)child_obj->get_number("missing"), TinyJSON::TJParseException);
+  ASSERT_GT(callback_count, 0);
+
+  // Strict type mismatch on leaf boolean should throw.
+  const auto* flag = child_obj->try_get_value("flag");
+  ASSERT_NE(nullptr, flag);
+  ASSERT_THROW((void)flag->get_number(), TinyJSON::TJParseException);
+
+  // operator[] missing key should throw.
+  ASSERT_THROW((void)(*child_obj)["nope"], TinyJSON::TJParseException);
+
+  // Array non-number element should throw.
+  const auto* arr = dynamic_cast<const TinyJSON::TJValueArray*>(child_obj->try_get_value("arr"));
+  ASSERT_NE(nullptr, arr);
+  ASSERT_THROW((void)arr->get_numbers(), TinyJSON::TJParseException);
+
+  delete root;
+}
+
+TEST(TestPerformanceP2, SetParseOptionsPropagationAndCloneIsolation)
+{
+  TinyJSON::TJValueObject root;
+  TinyJSON::TJValueObject nested;
+  nested.set_boolean("b", true);
+  root.set("nested", static_cast<const TinyJSON::TJValue*>(&nested));
+
+  // Default options: non-strict, does not throw.
+  const auto* nested_ptr = dynamic_cast<const TinyJSON::TJValueObject*>(root.try_get_value("nested"));
+  ASSERT_NE(nullptr, nested_ptr);
+  ASSERT_NO_THROW(ASSERT_EQ(1, nested_ptr->get_number("b")));
+
+  // Propagate strict + throw_exception down the tree.
+  TinyJSON::parse_options strict_opts = {};
+  strict_opts.strict = true;
+  strict_opts.throw_exception = true;
+  root.set_parse_options(strict_opts);
+
+  ASSERT_THROW((void)nested_ptr->get_number("b"), TinyJSON::TJParseException);
+
+  // Clone and change options on the clone; original must remain strict.
+  TinyJSON::TJValue* cloned = root.clone();
+  ASSERT_NE(nullptr, cloned);
+  TinyJSON::parse_options relaxed_opts = {};
+  relaxed_opts.strict = false;
+  relaxed_opts.throw_exception = false;
+  cloned->set_parse_options(relaxed_opts);
+
+  const auto* cloned_obj = dynamic_cast<const TinyJSON::TJValueObject*>(cloned);
+  const auto* cloned_nested = dynamic_cast<const TinyJSON::TJValueObject*>(cloned_obj->try_get_value("nested"));
+  ASSERT_NE(nullptr, cloned_nested);
+  ASSERT_NO_THROW(ASSERT_EQ(1, cloned_nested->get_number("b")));
+  ASSERT_THROW((void)nested_ptr->get_number("b"), TinyJSON::TJParseException);
+
+  delete cloned;
+}
+
