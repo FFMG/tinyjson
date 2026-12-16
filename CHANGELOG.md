@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.11] - 2026-12-16
+
+### Changed
+- Incremented version to 0.2.11.
+- Refactored float splitting into a shared `TJHelper::split_float()` helper used by both `try_create_number_from_float()` and `TJValueNumberFloat`.
+
+### Fixed
+- Fixed floating-point fraction truncation when creating or dumping floats (e.g. `6.231` being written as `6.23`) by rounding the scaled fraction, carrying into the whole number when rounding reaches `1.0`, and stripping trailing zeros.
+
 ## [0.2.10] - 2026-11-24
 
 ### Fixed

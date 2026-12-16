@@ -41,6 +41,7 @@ set( Sources
   "testtinyjsonlinecolumn.cpp"
   "testtinyjsonconstructors.cpp"
   "testtinyjsonwrite.cpp"
+  "testtinyjsonfloatprecision.cpp"
   "testtinyjsonset.cpp"
   "testtinyjsonoptional.cpp"
   "testduplicatekeys.cpp"
