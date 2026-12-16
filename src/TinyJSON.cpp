@@ -266,6 +266,12 @@ namespace TinyJSON
     const TJCHAR* _value_quote;
     const TJCHAR* _key_quote;
     const TJCHAR* _new_line;
+    const int _indent_len;
+    const int _item_separator_len;
+    const int _key_separator_len;
+    const int _value_quote_len;
+    const int _key_quote_len;
+    const int _new_line_len;
     const bool _escape_special_characters;
     bool _has_error;
 
@@ -277,20 +283,34 @@ namespace TinyJSON
       const TJCHAR* value_quote,
       const TJCHAR* key_quote,
       const TJCHAR* new_line,
-      bool escape_special_characters
+      bool escape_special_characters,
+      int initial_buffer_size = 256
     ) :
+      _buffer(nullptr),
       _formatting(formatting),
       _indent(indent),
+      _buffer_pos(0),
+      _buffer_max_length(0),
       _item_separator(item_separator),
       _key_separator(key_separator),
       _value_quote(value_quote),
       _key_quote(key_quote),
       _new_line(new_line),
+      _indent_len(indent ? tjchar_strlen(indent) : 0),
+      _item_separator_len(item_separator ? tjchar_strlen(item_separator) : 0),
+      _key_separator_len(key_separator ? tjchar_strlen(key_separator) : 0),
+      _value_quote_len(value_quote ? tjchar_strlen(value_quote) : 0),
+      _key_quote_len(key_quote ? tjchar_strlen(key_quote) : 0),
+      _new_line_len(new_line ? tjchar_strlen(new_line) : 0),
       _escape_special_characters(escape_special_characters),
       _has_error(false)
     {
-      _buffer = nullptr;
-      _buffer_max_length = _buffer_pos = 0;
+      if (initial_buffer_size > 0)
+      {
+        _buffer = new TJCHAR[initial_buffer_size];
+        _buffer[0] = TJ_NULL_TERMINATOR;
+        _buffer_max_length = initial_buffer_size;
+      }
     }
   };
 
@@ -1385,59 +1405,20 @@ namespace TinyJSON
     }
 
     /// <summary>
-    /// Quickly convert an +ve integer to a string then add -ve if we want.
-    /// we also add leading zeros if needed.
+    /// Write an unsigned number's digits and optional leading zeros backwards ending at dest_end.
     /// </summary>
-    /// <param name="number"></param>
-    /// <param name="fraction_exponent"></param>
-    /// <param name="is_negative"></param>
-    /// <param name="length"></param>
-    /// <returns></returns>
-    static TJCHAR* fast_number_to_string(unsigned long long number, unsigned int fraction_exponent, bool is_negative, unsigned int& length, bool force_positive_sign = false)
+    static void write_unsigned_digits(TJCHAR* dest_end, unsigned long long number, unsigned int number_of_digits, unsigned int number_of_leading_zeros)
     {
-      // Work out the exact length needed first; fraction_exponent has no upper limit, so we cannot use a fixed-size buffer:
-
-      //   - the number of digits, (zero is a single digit).
-      //   - the number of leading zeros, (if the fraction_exponent is longer than the number).
-      //   - the sign, if we need one.
-      const unsigned int number_of_digits = number == 0 ? 1 : get_number_of_digits(number);
-      const unsigned int number_of_leading_zeros = fraction_exponent > number_of_digits ? fraction_exponent - number_of_digits : 0;
-      const unsigned int number_of_signs = (is_negative || force_positive_sign) ? 1 : 0;
-      length = number_of_signs + number_of_leading_zeros + number_of_digits;
-
-      TJCHAR* buffer = new TJCHAR[length + 1];
-      buffer[length] = TJ_NULL_TERMINATOR;
-
-      // write the digits from the end of the buffer.
-      unsigned int position = length;
+      TJCHAR* pos = dest_end;
       for (unsigned int i = 0; i < number_of_digits; ++i)
       {
-        buffer[--position] = static_cast<TJCHAR>('0' + static_cast<int>(number % 10));
+        *--pos = static_cast<TJCHAR>('0' + static_cast<int>(number % 10));
         number /= 10;
       }
-
-      // then the leading zeros, if any.
-      while (position > number_of_signs)
+      for (unsigned int i = 0; i < number_of_leading_zeros; ++i)
       {
-        buffer[--position] = '0';
+        *--pos = '0';
       }
-
-      // and finally the sign
-      if (is_negative)
-      {
-        buffer[0] = '-';
-      }
-      else if (force_positive_sign)
-      {
-        buffer[0] = '+';
-      }
-      return buffer;
-    }
-
-    static TJCHAR* fast_number_to_string(unsigned long long number, unsigned int fraction_exponent, bool is_negative, bool force_positive_sign = false)
-    {
-      unsigned int ignore = 0;
-      return fast_number_to_string(number, fraction_exponent, is_negative, ignore, force_positive_sign);
     }
 
     /// <summary>
@@ -1455,32 +1436,28 @@ namespace TinyJSON
     /// <returns></returns>
     static TJCHAR* fast_number_and_fraction_to_string(unsigned long long number, unsigned long long fraction, unsigned int fraction_exponent, bool is_negative)
     {
-      // format the number and fraction separately
-      unsigned int length_of_number, length_of_fraction;
+      const unsigned int number_of_digits = number == 0 ? 1 : get_number_of_digits(number);
+      const unsigned int number_of_signs = is_negative ? 1 : 0;
 
-      // the number has negative sign in front.
-      auto string_number = fast_number_to_string(number, 0, is_negative, length_of_number);
+      const unsigned int fraction_digits = fraction == 0 ? 1 : get_number_of_digits(fraction);
+      const unsigned int fraction_leading_zeros = fraction_exponent > fraction_digits ? fraction_exponent - fraction_digits : 0;
+      const unsigned int fraction_len = fraction_leading_zeros + fraction_digits;
 
-      // the fraction does not have a negative sign
-      auto string_fraction = fast_number_to_string(fraction, fraction_exponent, false, length_of_fraction);
+      const unsigned int total_len = number_of_signs + number_of_digits + 1 + fraction_len;
+      TJCHAR* final_string = new TJCHAR[total_len + 1];
 
-      // calculate the total length, we add +1 for the '.' and +1 for the null terminator
-      int total_length = length_of_number + length_of_fraction + 1 + 1;
-      int final_string_pos = 0;
-
-      // recreate the final string
-      TJCHAR* final_string = new TJCHAR[total_length];
-      if (!add_string_to_string(string_number, final_string, final_string_pos, total_length) ||
-        !add_char_to_string('.', final_string, final_string_pos, total_length) ||
-        !add_string_to_string(string_fraction, final_string, final_string_pos, total_length))
+      unsigned int offset = 0;
+      if (is_negative)
       {
-        delete[] final_string;
-        final_string = nullptr;
+        final_string[offset++] = '-';
       }
+      write_unsigned_digits(final_string + offset + number_of_digits, number, number_of_digits, 0);
+      offset += number_of_digits;
+      final_string[offset++] = '.';
+      write_unsigned_digits(final_string + offset + fraction_len, fraction, fraction_digits, fraction_leading_zeros);
+      offset += fraction_len;
+      final_string[offset] = TJ_NULL_TERMINATOR;
 
-      // cleanup the number and fraction.
-      delete[] string_number;
-      delete[] string_fraction;
       return final_string;
     }
 
@@ -1501,61 +1478,46 @@ namespace TinyJSON
     /// <returns></returns>
     static TJCHAR* fast_number_fraction_and_exponent_to_string(unsigned long long number, unsigned long long fraction, unsigned int fraction_exponent, int exponent, bool is_negative)
     {
-      // format the number and fraction separately
-      unsigned int length_of_number = 0, length_of_fraction = 0, length_of_exponent = 0;
+      const unsigned int number_of_digits = number == 0 ? 1 : get_number_of_digits(number);
+      const unsigned int number_of_signs = is_negative ? 1 : 0;
 
-      // the number has negative sign in front.
-      auto string_number = fast_number_to_string(number, 0, is_negative, length_of_number);
+      const bool has_fraction = fraction > 0;
+      const unsigned int fraction_digits = has_fraction ? get_number_of_digits(fraction) : 0;
+      const unsigned int fraction_leading_zeros = (has_fraction && fraction_exponent > fraction_digits) ? (fraction_exponent - fraction_digits) : 0;
+      const unsigned int fraction_len = has_fraction ? (1 + fraction_leading_zeros + fraction_digits) : 0;
 
-      // the fraction does not have a negative sign
-      TJCHAR* string_fraction = nullptr;
-      if (fraction > 0)
+      const bool exp_is_negative = exponent < 0;
+      const unsigned long long abs_exponent = exp_is_negative
+        ? static_cast<unsigned long long>(-static_cast<long long>(exponent))
+        : static_cast<unsigned long long>(exponent);
+      const unsigned int exp_digits = abs_exponent == 0 ? 1 : get_number_of_digits(abs_exponent);
+      // 'e' + ('-' or '+') + exp_digits
+      const unsigned int exp_len = 2 + exp_digits;
+
+      const unsigned int total_len = number_of_signs + number_of_digits + fraction_len + exp_len;
+      TJCHAR* final_string = new TJCHAR[total_len + 1];
+
+      unsigned int offset = 0;
+      if (is_negative)
       {
-        string_fraction = fast_number_to_string(fraction, fraction_exponent, false, length_of_fraction);
+        final_string[offset++] = '-';
+      }
+      write_unsigned_digits(final_string + offset + number_of_digits, number, number_of_digits, 0);
+      offset += number_of_digits;
+
+      if (has_fraction)
+      {
+        final_string[offset++] = '.';
+        write_unsigned_digits(final_string + offset + fraction_leading_zeros + fraction_digits, fraction, fraction_digits, fraction_leading_zeros);
+        offset += fraction_leading_zeros + fraction_digits;
       }
 
-      // the fraction does not have a negative sign
-      TJCHAR* string_exponent = nullptr;
-      if (exponent < 0)
-      {
-        string_exponent = fast_number_to_string(-1 * exponent, 0, true, length_of_exponent);
-      }
-      else
-      {
-        string_exponent = fast_number_to_string(exponent, 0, false, length_of_exponent, true);
-      }
+      final_string[offset++] = 'e';
+      final_string[offset++] = exp_is_negative ? '-' : '+';
+      write_unsigned_digits(final_string + offset + exp_digits, abs_exponent, exp_digits, 0);
+      offset += exp_digits;
+      final_string[offset] = TJ_NULL_TERMINATOR;
 
-      // calculate the total length, 
-      //   - +1 for the '.' (if needed)
-      //   - +1 for the null terminator
-      //   - +1 for the 'e' (if needed)
-      int total_length = length_of_number + length_of_fraction + length_of_exponent + 1 + 1 + 1;
-      int final_string_pos = 0;
-
-      // recreate the final string
-      TJCHAR* final_string = new TJCHAR[total_length];
-      bool success = add_string_to_string(string_number, final_string, final_string_pos, total_length);
-      if (success && nullptr != string_fraction)
-      {
-        success = add_char_to_string('.', final_string, final_string_pos, total_length) &&
-          add_string_to_string(string_fraction, final_string, final_string_pos, total_length);
-      }
-      if (success && nullptr != string_exponent)
-      {
-        success = add_char_to_string('e', final_string, final_string_pos, total_length) &&
-          add_string_to_string(string_exponent, final_string, final_string_pos, total_length);
-      }
-
-      if (!success)
-      {
-        delete[] final_string;
-        final_string = nullptr;
-      }
-
-      // cleanup the number and fraction.
-      delete[] string_number;
-      delete[] string_fraction;
-      delete[] string_exponent;
       return final_string;
     }
 
@@ -1880,7 +1842,7 @@ namespace TinyJSON
       {
         auto grow_by = needed_length > TJ_DEFAULT_STRING_READ_SIZE ? needed_length : TJ_DEFAULT_STRING_READ_SIZE;
         TJCHAR* new_string = new TJCHAR[grow_by];
-        memset(new_string, TJ_NULL_TERMINATOR, sizeof(TJCHAR) * grow_by);
+        new_string[0] = TJ_NULL_TERMINATOR;
         source = new_string;
         return grow_by;
       }
@@ -1911,8 +1873,7 @@ namespace TinyJSON
 
       // create the new array.
       TJCHAR* new_string = new TJCHAR[resize_length];
-      memmove(new_string, source, current_length * sizeof(TJCHAR));
-      memset(new_string + current_length, TJ_NULL_TERMINATOR, sizeof(TJCHAR) * (resize_length - current_length));
+      memcpy(new_string, source, current_length * sizeof(TJCHAR));
       delete[] source;
       source = new_string;
       return resize_length;
@@ -1930,7 +1891,7 @@ namespace TinyJSON
     {
       if (buffer_pos + 1 >= buffer_max_length)
       {
-        buffer_max_length = resize_string(buffer, buffer_max_length, 1);
+        buffer_max_length = resize_string(buffer, buffer_max_length, buffer_pos + 2);
         if (buffer_max_length == 0)
         {
           return false;
@@ -1939,6 +1900,76 @@ namespace TinyJSON
       buffer[buffer_pos] = char_to_add;
       buffer[buffer_pos + 1] = TJ_NULL_TERMINATOR;
       ++buffer_pos;
+      return true;
+    }
+
+    /// <summary>
+    /// Add a string with a pre-known length to the buffer string.
+    /// </summary>
+    static bool add_string_with_length(const TJCHAR* string_to_add, int length, TJCHAR*& buffer, int& buffer_pos, int& buffer_max_length)
+    {
+      if (nullptr == string_to_add || length <= 0)
+      {
+        return true;
+      }
+
+      const int total_length = length + 1;
+      if (buffer_pos + total_length > buffer_max_length)
+      {
+        buffer_max_length = resize_string(buffer, buffer_max_length, buffer_pos + total_length);
+        if (buffer_max_length == 0)
+        {
+          return false;
+        }
+      }
+      memcpy(buffer + buffer_pos, string_to_add, static_cast<size_t>(length) * sizeof(TJCHAR));
+      buffer_pos += length;
+      buffer[buffer_pos] = TJ_NULL_TERMINATOR;
+      return true;
+    }
+
+    /// <summary>
+    /// Append indent_depth copies of configuration._indent directly to the dump buffer with zero allocations.
+    /// </summary>
+    static bool add_indent(internal_dump_configuration& configuration, unsigned int indent_depth)
+    {
+      if (indent_depth == 0 || nullptr == configuration._indent || configuration._indent_len <= 0)
+      {
+        return true;
+      }
+
+      const int indent_len = configuration._indent_len;
+      const int total_chars = static_cast<int>(indent_depth) * indent_len;
+      const int needed = configuration._buffer_pos + total_chars + 1;
+      if (needed > configuration._buffer_max_length)
+      {
+        configuration._buffer_max_length = resize_string(configuration._buffer, configuration._buffer_max_length, needed);
+        if (configuration._buffer_max_length == 0)
+        {
+          return false;
+        }
+      }
+
+      TJCHAR* dest = configuration._buffer + configuration._buffer_pos;
+      if (indent_len == 1)
+      {
+        const TJCHAR c = configuration._indent[0];
+        for (int i = 0; i < total_chars; ++i)
+        {
+          dest[i] = c;
+        }
+      }
+      else
+      {
+        const size_t copy_bytes = static_cast<size_t>(indent_len) * sizeof(TJCHAR);
+        for (unsigned int i = 0; i < indent_depth; ++i)
+        {
+          memcpy(dest, configuration._indent, copy_bytes);
+          dest += indent_len;
+        }
+      }
+      configuration._buffer_pos += total_chars;
+      configuration._buffer[configuration._buffer_pos] = TJ_NULL_TERMINATOR;
       return true;
     }
 
@@ -1957,21 +1988,21 @@ namespace TinyJSON
         return true;
       }
 
-      // what we want to add
-      auto length = static_cast<int>(string_length(string_to_add));
-      int total_length = static_cast<int>(length + 1);//  we need one extra for the null char
-      if (buffer_pos + total_length >= buffer_max_length)
+      const int length = static_cast<int>(string_length(string_to_add));
+      if (length == 0)
       {
-        buffer_max_length = resize_string(buffer, buffer_max_length, buffer_pos + total_length);
-        if (buffer_max_length == 0)
+        if (buffer == nullptr)
         {
-          return false;
+          buffer_max_length = resize_string(buffer, buffer_max_length, 1);
+          if (buffer_max_length == 0)
+          {
+            return false;
+          }
         }
+        buffer[buffer_pos] = TJ_NULL_TERMINATOR;
+        return true;
       }
-      memcpy(buffer + buffer_pos, string_to_add, length * sizeof(TJCHAR));
-      buffer[buffer_pos + length] = TJ_NULL_TERMINATOR;
-      buffer_pos += length;
-      return true;
+      return add_string_with_length(string_to_add, length, buffer, buffer_pos, buffer_max_length);
     }
 
     static bool try_add_char_to_string_after_escape(const TJCHAR*& source, TJCHAR*& result, int& result_pos, int& result_max_length, TJCHAR quote_char, const parse_options& options)
@@ -4803,7 +4834,7 @@ namespace TinyJSON
         TJCHARPREFIX(":"),
         TJCHARPREFIX("\""),
         TJCHARPREFIX("\""), nullptr, true);
-      internal_dump(configuration, nullptr);
+      internal_dump(configuration, 0);
       if (configuration._has_error)
       {
         delete[] configuration._buffer;
@@ -4820,7 +4851,7 @@ namespace TinyJSON
         TJCHARPREFIX("\""),
         TJCHARPREFIX("\""),
         TJCHARPREFIX("\n"), true);
-      internal_dump(configuration, nullptr);
+      internal_dump(configuration, 0);
       if (configuration._has_error)
       {
         delete[] configuration._buffer;
@@ -4836,8 +4867,8 @@ namespace TinyJSON
   const TJCHAR* TJValue::dump_string() const
   {
     free_last_dump();
-    internal_dump_configuration configuration(formatting::minify, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false);
-    internal_dump(configuration, nullptr);
+    internal_dump_configuration configuration(formatting::minify, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false, 32);
+    internal_dump(configuration, 0);
     if (configuration._has_error)
     {
       delete[] configuration._buffer;
@@ -5151,13 +5182,12 @@ namespace TinyJSON
     return new TJValueString(*this);
   }
 
-  void TJValueString::internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const
+  void TJValueString::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
-    //  unused
-    (void)current_indent;
+    (void)indent_depth;
 
     // add the quote, (if we have one)
-    if (!TJHelper::add_string_to_string(configuration._value_quote, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!TJHelper::add_string_with_length(configuration._value_quote, configuration._value_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
       return;
@@ -5173,53 +5203,73 @@ namespace TinyJSON
     else if (configuration._escape_special_characters)
     {
       const TJCHAR* p = _value;
+      const TJCHAR* chunk_start = p;
       while (*p != TJ_NULL_TERMINATOR)
       {
-        bool success = true;
+        const TJCHAR* escaped = nullptr;
         switch (*p)
         {
         case TJ_ESCAPE_QUOTATION: // % x22 / ; "    quotation mark  U+0022
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\\""), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\\"");
           break;
 
         case TJ_ESCAPE_REVERSE_SOLIDUS: // % x5C / ; \    reverse solidus U + 005C
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\\\"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\\\");
           break;
 
         case TJ_ESCAPE_SOLIDUS: // % x2F / ; / solidus         U + 002F
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\/"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\/");
           break;
 
         case TJ_ESCAPE_BACKSPACE: // % x62 / ; b    backspace       U + 0008
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\b"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\b");
           break;
 
         case TJ_ESCAPE_FORM_FEED: // % x66 / ; f    form feed       U + 000C
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\f"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\f");
           break;
 
         case TJ_ESCAPE_LINE_FEED:  // % x6E / ; n    line feed       U + 000A
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\n"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\n");
           break;
 
         case TJ_ESCAPE_CARRIAGE_RETURN:  // % x72 / ; r    carriage return U + 000D
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\r"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\r");
           break;
 
         case TJ_ESCAPE_TAB:  // % x74 / ; t    tab             U + 0009
-          success = TJHelper::add_string_to_string(TJCHARPREFIX("\\t"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
+          escaped = TJCHARPREFIX("\\t");
           break;
 
         default:
-          success = TJHelper::add_char_to_string(*p, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length);
-          break;
+          ++p;
+          continue;
         }
-        if (!success)
+
+        if (p > chunk_start)
+        {
+          if (!TJHelper::add_string_with_length(chunk_start, static_cast<int>(p - chunk_start), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          {
+            configuration._has_error = true;
+            return;
+          }
+        }
+        if (!TJHelper::add_string_with_length(escaped, 2, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
         {
           configuration._has_error = true;
           return;
         }
         ++p;
+        chunk_start = p;
+      }
+
+      if (p > chunk_start)
+      {
+        if (!TJHelper::add_string_with_length(chunk_start, static_cast<int>(p - chunk_start), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+        {
+          configuration._has_error = true;
+          return;
+        }
       }
     }
     else
@@ -5232,7 +5282,7 @@ namespace TinyJSON
     }
 
     // then close the quote, (if we have one)
-    if (!TJHelper::add_string_to_string(configuration._value_quote, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!TJHelper::add_string_with_length(configuration._value_quote, configuration._value_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
@@ -5379,13 +5429,12 @@ namespace TinyJSON
     return new TJValueBoolean(*this);
   }
 
-  void TJValueBoolean::internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const
+  void TJValueBoolean::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
-    //  unused
-    (void)current_indent;
+    (void)indent_depth;
 
     // then the word we are after
-    if (!TJHelper::add_string_to_string(_is_true ? TJCHARPREFIX("true") : TJCHARPREFIX("false"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!TJHelper::add_string_with_length(_is_true ? TJCHARPREFIX("true") : TJCHARPREFIX("false"), _is_true ? 4 : 5, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
@@ -5460,13 +5509,12 @@ namespace TinyJSON
     return new TJValueNull(*this);
   }
 
-  void TJValueNull::internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const
+  void TJValueNull::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
-    //  unused
-    (void)current_indent;
+    (void)indent_depth;
 
     // then the word we are after
-    if (!TJHelper::add_string_to_string(TJCHARPREFIX("null"), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!TJHelper::add_string_with_length(TJCHARPREFIX("null"), 4, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
@@ -5961,7 +6009,7 @@ namespace TinyJSON
     return *(at(index))->value();
   }
 
-  void TJValueObject::internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const
+  void TJValueObject::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
     // open it
     if (!TJHelper::add_char_to_string('{', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
@@ -5970,11 +6018,14 @@ namespace TinyJSON
       return;
     }
 
-    auto number_of_elements = get_number_of_elements();
+    const unsigned int number_of_elements = get_number_of_elements();
     if (number_of_elements > 0)
     {
-      // only return if we have data.
-      if (configuration._formatting == formatting::indented)
+      const bool is_indented = (configuration._formatting == formatting::indented);
+      const bool is_minify = (configuration._formatting == formatting::minify);
+      const unsigned int child_indent_depth = indent_depth + 1;
+
+      if (is_indented)
       {
         if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
         {
@@ -5983,54 +6034,55 @@ namespace TinyJSON
         }
       }
 
-      int inner_buffer_pos = 0;
-      int inner_buffer_max_length = 0;
-      TJCHAR* inner_current_indent = nullptr;
-
-      if (!TJHelper::add_string_to_string(current_indent, inner_current_indent, inner_buffer_pos, inner_buffer_max_length) ||
-        !TJHelper::add_string_to_string(configuration._indent, inner_current_indent, inner_buffer_pos, inner_buffer_max_length))
+      // Precompute the last emitted element index once in O(1)/O(N) so we never scan ahead per item.
+      int last_emitted_index = static_cast<int>(number_of_elements) - 1;
+      if (is_minify)
       {
-        delete[] inner_current_indent;
-        configuration._has_error = true;
-        return;
+        while (last_emitted_index >= 0)
+        {
+#if TJ_INCLUDE_STDVECTOR == 1
+          const TJMember* m = (*_members)[static_cast<size_t>(last_emitted_index)];
+#else
+          const TJMember* m = _members->at(static_cast<unsigned int>(last_emitted_index));
+#endif
+          if (!m->value()->is_comment())
+          {
+            break;
+          }
+          --last_emitted_index;
+        }
       }
 
+      for (unsigned int i = 0; i < number_of_elements; ++i)
+      {
 #if TJ_INCLUDE_STDVECTOR == 1
-      for (const auto& member : *_members)
-      {
+        const TJMember* member = (*_members)[i];
 #else
-      auto size = _members->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& member = _members->at(i);
+        const TJMember* member = _members->at(i);
 #endif
         if (member->value()->is_comment())
         {
-          if (configuration._formatting == formatting::minify)
+          if (is_minify)
           {
-            // skip comments when minifying
             continue;
           }
 
-          if (!TJHelper::add_string_to_string(inner_current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          if (!TJHelper::add_indent(configuration, child_indent_depth))
           {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
 
-          member->value()->internal_dump(configuration, inner_current_indent);
+          member->value()->internal_dump(configuration, child_indent_depth);
           if (configuration._has_error)
           {
-            delete[] inner_current_indent;
             return;
           }
 
-          if (configuration._formatting == formatting::indented)
+          if (is_indented)
           {
             if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
             {
-              delete[] inner_current_indent;
               configuration._has_error = true;
               return;
             }
@@ -6038,81 +6090,47 @@ namespace TinyJSON
           continue;
         }
 
-        if (!TJHelper::add_string_to_string(inner_current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_to_string(configuration._key_quote, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
+        if (!TJHelper::add_indent(configuration, child_indent_depth) ||
+          !TJHelper::add_string_with_length(configuration._key_quote, configuration._key_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
           !TJHelper::add_string_to_string(member->name(), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_to_string(configuration._key_quote, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_to_string(configuration._key_separator, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          !TJHelper::add_string_with_length(configuration._key_quote, configuration._key_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
+          !TJHelper::add_string_with_length(configuration._key_separator, configuration._key_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
         {
-          delete[] inner_current_indent;
           configuration._has_error = true;
           return;
         }
 
-        member->value()->internal_dump(configuration, inner_current_indent);
+        member->value()->internal_dump(configuration, child_indent_depth);
         if (configuration._has_error)
         {
-          delete[] inner_current_indent;
           return;
         }
 
-        // don't add on the last item
-        // we need to check if there are more NON-COMMENT items left if we are minifying
-        bool more_items = false;
-#if TJ_INCLUDE_STDVECTOR == 1
-        auto it = std::find(_members->begin(), _members->end(), member);
-        if (it != _members->end())
+        if (static_cast<int>(i) < last_emitted_index)
         {
-          auto next_it = std::next(it);
-          while (next_it != _members->end())
+          if (!TJHelper::add_string_with_length(configuration._item_separator, configuration._item_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
           {
-            if (configuration._formatting != formatting::minify || !(*next_it)->value()->is_comment())
-            {
-              more_items = true;
-              break;
-            }
-            ++next_it;
-          }
-        }
-#else
-        for (unsigned int next_i = i + 1; next_i < size; ++next_i)
-        {
-          if (configuration._formatting != formatting::minify || !_members->at(next_i)->value()->is_comment())
-          {
-            more_items = true;
-            break;
-          }
-        }
-#endif
-
-        if (more_items)
-        {
-          if (!TJHelper::add_string_to_string(configuration._item_separator, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-          {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
         }
-        if (configuration._formatting == formatting::indented)
+        if (is_indented)
         {
           if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
           {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
         }
       }
-      delete[] inner_current_indent;
-      }
+    }
     // close it.
-    if (!TJHelper::add_string_to_string(current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
+    if (!TJHelper::add_indent(configuration, indent_depth) ||
       !TJHelper::add_char_to_string('}', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
-    }
+  }
 
   bool TJValueObject::is_object() const
   {
@@ -6307,10 +6325,11 @@ namespace TinyJSON
     }
 
     delete[] value->_last_dump;
-    internal_dump_configuration configuration(formatting::minify, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false);
-    value->internal_dump(configuration, nullptr);
+    internal_dump_configuration configuration(formatting::minify, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false, 32);
+    value->internal_dump(configuration, 0);
     if (configuration._has_error)
     {
+      delete[] configuration._buffer;
       return nullptr;
     }
     value->_last_dump = configuration._buffer;
@@ -6458,7 +6477,7 @@ namespace TinyJSON
     return *(at(index));
   }
 
-  void TJValueArray::internal_dump(internal_dump_configuration & configuration, const TJCHAR * current_indent) const
+  void TJValueArray::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
   {
     // open it
     if (!TJHelper::add_char_to_string('[', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
@@ -6467,135 +6486,104 @@ namespace TinyJSON
       return;
     }
 
-    auto number_of_elements = get_number_of_elements();
+    const unsigned int number_of_elements = get_number_of_elements();
     if (number_of_elements > 0)
     {
-      // only return if we have data.
-      if (!TJHelper::add_string_to_string(configuration._new_line, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+      const bool is_minify = (configuration._formatting == formatting::minify);
+      const unsigned int child_indent_depth = indent_depth + 1;
+
+      if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
       {
         configuration._has_error = true;
         return;
       }
 
-      int inner_buffer_pos = 0;
-      int inner_buffer_max_length = 0;
-      TJCHAR* inner_current_indent = nullptr;
-
-      if (!TJHelper::add_string_to_string(current_indent, inner_current_indent, inner_buffer_pos, inner_buffer_max_length) ||
-        !TJHelper::add_string_to_string(configuration._indent, inner_current_indent, inner_buffer_pos, inner_buffer_max_length))
+      // Precompute the last emitted element index once so we never scan ahead per item.
+      int last_emitted_index = static_cast<int>(number_of_elements) - 1;
+      if (is_minify)
       {
-        delete[] inner_current_indent;
-        configuration._has_error = true;
-        return;
-      }
-
+        while (last_emitted_index >= 0)
+        {
 #if TJ_INCLUDE_STDVECTOR == 1
-      for (const auto& value : *_values)
-      {
+          const TJValue* v = (*_values)[static_cast<size_t>(last_emitted_index)];
 #else
-      auto size = _values->size();
-      for (unsigned int i = 0; i < size; ++i)
+          const TJValue* v = _values->at(static_cast<unsigned int>(last_emitted_index));
+#endif
+          if (!v->is_comment())
+          {
+            break;
+          }
+          --last_emitted_index;
+        }
+      }
+
+      for (unsigned int i = 0; i < number_of_elements; ++i)
       {
-        const auto& value = _values->at(i);
+#if TJ_INCLUDE_STDVECTOR == 1
+        const TJValue* value = (*_values)[i];
+#else
+        const TJValue* value = _values->at(i);
 #endif
         if (value->is_comment())
         {
-          if (configuration._formatting == formatting::minify)
+          if (is_minify)
           {
-            // skip comments when minifying
             continue;
           }
 
-          if (!TJHelper::add_string_to_string(inner_current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          if (!TJHelper::add_indent(configuration, child_indent_depth))
           {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
 
-          value->internal_dump(configuration, inner_current_indent);
+          value->internal_dump(configuration, child_indent_depth);
           if (configuration._has_error)
           {
-            delete[] inner_current_indent;
             return;
           }
 
-          if (!TJHelper::add_string_to_string(configuration._new_line, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
           {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
           continue;
         }
 
-        if (!TJHelper::add_string_to_string(inner_current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+        if (!TJHelper::add_indent(configuration, child_indent_depth))
         {
-          delete[] inner_current_indent;
           configuration._has_error = true;
           return;
         }
-        value->internal_dump(configuration, inner_current_indent);
+        value->internal_dump(configuration, child_indent_depth);
         if (configuration._has_error)
         {
-          delete[] inner_current_indent;
           return;
         }
 
-        // don't add on the last item
-        // we need to check if there are more NON-COMMENT items left if we are minifying
-        bool more_items = false;
-#if TJ_INCLUDE_STDVECTOR == 1
-        auto it = std::find(_values->begin(), _values->end(), value);
-        if (it != _values->end())
+        if (static_cast<int>(i) < last_emitted_index)
         {
-          auto next_it = std::next(it);
-          while (next_it != _values->end())
+          if (!TJHelper::add_string_with_length(configuration._item_separator, configuration._item_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
           {
-            if (configuration._formatting != formatting::minify || !(*next_it)->is_comment())
-            {
-              more_items = true;
-              break;
-            }
-            ++next_it;
-          }
-        }
-#else
-        for (unsigned int next_i = i + 1; next_i < size; ++next_i)
-        {
-          if (configuration._formatting != formatting::minify || !_values->at(next_i)->is_comment())
-          {
-            more_items = true;
-            break;
-          }
-        }
-#endif
-
-        if (more_items)
-        {
-          if (!TJHelper::add_string_to_string(configuration._item_separator, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-          {
-            delete[] inner_current_indent;
             configuration._has_error = true;
             return;
           }
         }
-        if (!TJHelper::add_string_to_string(configuration._new_line, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+        if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
         {
-          delete[] inner_current_indent;
           configuration._has_error = true;
           return;
         }
       }
-      delete[] inner_current_indent;
-      }
+    }
     // close it.
-    if (!TJHelper::add_string_to_string(current_indent, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
+    if (!TJHelper::add_indent(configuration, indent_depth) ||
       !TJHelper::add_char_to_string(']', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
-    }
+  }
 
   /// <summary>
   /// Allow each derived class to create a copy of itself.
@@ -7180,21 +7168,29 @@ namespace TinyJSON
     return new TJValueNumberInt(*this);
   }
 
-  void TJValueNumberInt::internal_dump(internal_dump_configuration & configuration, const TJCHAR * current_indent) const
+  void TJValueNumberInt::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
   {
-    //  unused
-    (void)current_indent;
+    (void)indent_depth;
 
-    // if we have no fraction, then just return it.
-    auto string = TJHelper::fast_number_to_string(_number, 0, _is_negative);
+    // Format integer directly into a stack buffer (max 20 digits + 1 sign = 21 chars) with zero heap allocations.
+    TJCHAR buf[24];
+    TJCHAR* end = buf + 24;
+    TJCHAR* p = end;
+    unsigned long long n = _number;
+    do
+    {
+      *--p = static_cast<TJCHAR>('0' + static_cast<int>(n % 10));
+      n /= 10;
+    } while (n > 0);
+    if (_is_negative)
+    {
+      *--p = '-';
+    }
 
-    // then the number
-    if (!TJHelper::add_string_to_string(string, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!TJHelper::add_string_with_length(p, static_cast<int>(end - p), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
     {
       configuration._has_error = true;
     }
-
-    delete[] string;
   }
 
   long long TJValueNumberInt::get_number() const
@@ -7405,10 +7401,9 @@ namespace TinyJSON
     return new TJValueNumberFloat(*this);
   }
 
-  void TJValueNumberFloat::internal_dump(internal_dump_configuration & configuration, const TJCHAR * current_indent) const
+  void TJValueNumberFloat::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
   {
-    // unused
-    (void)current_indent;
+    (void)indent_depth;
 
     // make sthe string is needed
     make_string_if_needed();
@@ -7602,10 +7597,9 @@ namespace TinyJSON
     return new TJValueNumberExponent(*this);
   }
 
-  void TJValueNumberExponent::internal_dump(internal_dump_configuration & configuration, const TJCHAR * current_indent) const
+  void TJValueNumberExponent::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
   {
-    // unused
-    (void)current_indent;
+    (void)indent_depth;
 
     // we only create the string value when the caller asks for it.
     // this is to make sure that we do not create it on parsing.
@@ -7752,7 +7746,7 @@ namespace TinyJSON
     return comment;
   }
 
-  void TJValueComment::internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const
+  void TJValueComment::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
     // If we are minifying, we don't want comments.
     if (configuration._formatting == formatting::minify)
@@ -7760,7 +7754,7 @@ namespace TinyJSON
       return;
     }
 
-    (void)current_indent;
+    (void)indent_depth;
     if (_value != nullptr)
     {
       if (!TJHelper::add_string_to_string(_value, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))

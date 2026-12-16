@@ -56,6 +56,7 @@
 // v0.2.11 - fixed floating-point fraction truncation when creating or dumping floats.
 // v0.2.12 - Replaced `TJDictionary`'s sorted-array `memmove` indices ($O(N^2)$ insertion) with an $O(1)$ open-addressing FNV-1a hash table
 //           parse_options is now shared rather than copied ... 
+//           Optimised `dump()` / `internal_dump()`
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 12;
@@ -784,7 +785,7 @@ class TJDictionary;
     /// <returns></returns>
     virtual TJValue* internal_clone() const = 0;
 
-    virtual void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const = 0;
+    virtual void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const = 0;
 
     virtual int internal_size() const;
     virtual const TJValue& internal_at(int index) const;
@@ -1532,7 +1533,7 @@ class TJDictionary;
     static TJValueObject* move(TJDICTIONARY*& members, const parse_options& options);
     static TJValueObject* move(TJDICTIONARY*& members, const shared_parse_options& options);
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
     virtual int internal_size() const override;
     virtual const TJValue& internal_at(int index) const override;
@@ -1711,7 +1712,7 @@ class TJDictionary;
     static TJValueArray* move(TJLIST*& values, const parse_options& options);
     static TJValueArray* move(TJLIST*& values, const shared_parse_options& options);
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
     
     virtual int internal_size() const override;
     virtual const TJValue& internal_at(int index) const override;
@@ -1762,7 +1763,7 @@ class TJDictionary;
     static TJValueString* move(TJCHAR*& value, const parse_options& options);
     static TJValueString* move(TJCHAR*& value, const shared_parse_options& options);
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     TJCHAR* _value;
@@ -1796,7 +1797,7 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     bool _is_true;
@@ -1828,7 +1829,7 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
   };
 
   // A number JSon, float or int
@@ -1884,7 +1885,7 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     unsigned long long _number;
@@ -1918,7 +1919,7 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     void make_string_if_needed() const;
@@ -1951,7 +1952,7 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     void make_string_if_needed() const;
@@ -1995,7 +1996,7 @@ class TJDictionary;
     static TJValueComment* move(TJCHAR*& value, const parse_options& options);
     static TJValueComment* move(TJCHAR*& value, const shared_parse_options& options);
 
-    void internal_dump(internal_dump_configuration& configuration, const TJCHAR* current_indent) const override;
+    void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
     TJCHAR* _value;

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Replaced `TJDictionary`'s sorted-array `memmove` indices ($O(N^2)$ insertion) with an $O(1)$ open-addressing FNV-1a hash table while preserving insertion order, with a small-object linear fast path ($\le 8$ keys), a lazily built case-insensitive hash index, `std::strcmp` for `char` keys, and an inline ASCII `fast_tolower` helper.
 - Shared `parse_options` across DOM nodes via `std::shared_ptr<const parse_options>` (with `nullptr` for default options) and removed the unused `_parse_options` member from `TJMember`, reducing per-node memory footprint by ~3x–4x and eliminating per-node `std::function` copies.
+- Optimised `dump()` / `internal_dump()`: replaced per-container heap-allocated indentation with zero-allocation depth-based indentation, formatted integers via a stack buffer, reduced float/exponent formatting to a single allocation, chunked string escaping with `memcpy`, pre-computed separator/quote lengths and initial buffer capacity, removed redundant tail `memset` in `resize_string`, and eliminated $O(N^2)$ `std::find`/lookahead scans during object and array dumping.
 
 ## [0.2.11] - 2026-12-16
 
