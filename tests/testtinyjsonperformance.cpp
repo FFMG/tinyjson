@@ -1,0 +1,228 @@
+// Licensed to Florent Guelfucci under one or more agreements.
+// Florent Guelfucci licenses this file to you under the MIT license.
+// See the LICENSE file in the project root for more information.
+#include <gtest/gtest.h>
+#include <string>
+#include <vector>
+
+#define TJ_INCLUDE_STD_STRING 1
+#include "../src/TinyJSON.h"
+
+TEST(TestPerformanceP1, SmallObjectLinearPathAndPop)
+{
+  TinyJSON::TJValueObject obj;
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "Key_" + std::to_string(i);
+    obj.set_number(key.c_str(), i * 10);
+  }
+
+  ASSERT_EQ(8u, obj.get_number_of_items());
+
+  // Verify insertion order and case-sensitive / case-insensitive lookups.
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "Key_" + std::to_string(i);
+    const std::string lower_key = "key_" + std::to_string(i);
+    ASSERT_STREQ(key.c_str(), obj.at(i)->name());
+    ASSERT_EQ(i * 10, obj.get_number(key.c_str(), true));
+    ASSERT_EQ(i * 10, obj.get_number(lower_key.c_str(), false));
+    ASSERT_EQ(nullptr, obj.try_get_value(lower_key.c_str(), true));
+  }
+
+  // Overwrite an existing key in place (insertion order must be preserved).
+  obj.set_number("Key_3", 999);
+  ASSERT_EQ(8u, obj.get_number_of_items());
+  ASSERT_STREQ("Key_3", obj.at(3)->name());
+  ASSERT_EQ(999, obj.get_number("Key_3", true));
+  ASSERT_EQ(999, obj.get_number("key_3", false));
+
+  // Pop head, middle, tail, and non-existent / null keys.
+  obj.pop("Key_0");
+  obj.pop("Key_3");
+  obj.pop("Key_7");
+  obj.pop("does_not_exist");
+  obj.pop(static_cast<const char*>(nullptr));
+
+  ASSERT_EQ(5u, obj.get_number_of_items());
+  ASSERT_STREQ("Key_1", obj.at(0)->name());
+  ASSERT_STREQ("Key_2", obj.at(1)->name());
+  ASSERT_STREQ("Key_4", obj.at(2)->name());
+  ASSERT_STREQ("Key_5", obj.at(3)->name());
+  ASSERT_STREQ("Key_6", obj.at(4)->name());
+  ASSERT_FALSE(obj.has_key("Key_0"));
+  ASSERT_FALSE(obj.has_key("Key_3"));
+  ASSERT_FALSE(obj.has_key("Key_7"));
+}
+
+TEST(TestPerformanceP1, HashTableThresholdCrossingAndRehash)
+{
+  TinyJSON::TJValueObject obj;
+  const int count = 500;
+
+  for (int i = 0; i < count; ++i)
+  {
+    const std::string key = "Item_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+
+  ASSERT_EQ(static_cast<unsigned int>(count), obj.get_number_of_items());
+
+  // Verify exact insertion order and CS lookups.
+  for (int i = 0; i < count; ++i)
+  {
+    const std::string key = "Item_" + std::to_string(i);
+    ASSERT_STREQ(key.c_str(), obj.at(i)->name());
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+  }
+
+  // Trigger lazy case-insensitive hash table build and verify lookups.
+  for (int i = 0; i < count; ++i)
+  {
+    const std::string upper_key = "ITEM_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(upper_key.c_str(), false));
+  }
+
+  // Insert more keys after CI table is built so incremental CI inserts + rehashes are exercised.
+  for (int i = count; i < count + 200; ++i)
+  {
+    const std::string key = "Item_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+
+  ASSERT_EQ(static_cast<unsigned int>(count + 200), obj.get_number_of_items());
+  for (int i = 0; i < count + 200; ++i)
+  {
+    const std::string key = "Item_" + std::to_string(i);
+    const std::string upper_key = "ITEM_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+    ASSERT_EQ(i, obj.get_number(upper_key.c_str(), false));
+  }
+}
+
+TEST(TestPerformanceP1, CaseConflictingKeysAndPop)
+{
+  TinyJSON::TJValueObject obj;
+  // Exceed the small-object hash threshold so both hash tables are exercised.
+  for (int i = 0; i < 12; ++i)
+  {
+    const std::string key = "pad_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+
+  obj.set_number("alpha", 1);
+  obj.set_number("ALPHA", 2);
+  obj.set_number("Alpha", 3);
+
+  ASSERT_EQ(15u, obj.get_number_of_items());
+  ASSERT_EQ(1, obj.get_number("alpha", true));
+  ASSERT_EQ(2, obj.get_number("ALPHA", true));
+  ASSERT_EQ(3, obj.get_number("Alpha", true));
+
+  // Case-insensitive lookup should find one of the case-matching entries.
+  ASSERT_TRUE(obj.has_key("aLpHa", false));
+
+  // Overwrite "ALPHA" and ensure the other two remain untouched.
+  obj.set_number("ALPHA", 22);
+  ASSERT_EQ(1, obj.get_number("alpha", true));
+  ASSERT_EQ(22, obj.get_number("ALPHA", true));
+  ASSERT_EQ(3, obj.get_number("Alpha", true));
+
+  // Pop "alpha" and verify "ALPHA" and "Alpha" remain intact and CI lookup still works.
+  obj.pop("alpha");
+  ASSERT_FALSE(obj.has_key("alpha", true));
+  ASSERT_EQ(22, obj.get_number("ALPHA", true));
+  ASSERT_EQ(3, obj.get_number("Alpha", true));
+  ASSERT_TRUE(obj.has_key("alpha", false));
+
+  // Pop remaining two and verify CI lookup now returns false.
+  obj.pop("ALPHA");
+  obj.pop("Alpha");
+  ASSERT_FALSE(obj.has_key("alpha", false));
+  ASSERT_EQ(12u, obj.get_number_of_items());
+
+  // Verify shifted padding keys are still reachable.
+  for (int i = 0; i < 12; ++i)
+  {
+    const std::string key = "pad_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+  }
+}
+
+TEST(TestPerformanceP1, LargeObjectScalingAndDuplicateOverwrite)
+{
+  TinyJSON::TJValueObject obj;
+  const int count = 10000;
+
+  for (int i = 0; i < count; ++i)
+  {
+    const std::string key = "key_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+  ASSERT_EQ(static_cast<unsigned int>(count), obj.get_number_of_items());
+
+  // Overwrite every 10th key and verify no duplicates were created.
+  for (int i = 0; i < count; i += 10)
+  {
+    const std::string key = "key_" + std::to_string(i);
+    obj.set_number(key.c_str(), i + 100000);
+  }
+  ASSERT_EQ(static_cast<unsigned int>(count), obj.get_number_of_items());
+
+  for (int i = 0; i < count; ++i)
+  {
+    const std::string key = "key_" + std::to_string(i);
+    const long long expected = (i % 10 == 0) ? (i + 100000) : i;
+    ASSERT_EQ(expected, obj.get_number(key.c_str(), true));
+  }
+
+  // Clone and verify the copy has identical contents and working lookups.
+  TinyJSON::TJValue* cloned = obj.clone();
+  ASSERT_NE(nullptr, cloned);
+  auto* cloned_obj = dynamic_cast<TinyJSON::TJValueObject*>(cloned);
+  ASSERT_NE(nullptr, cloned_obj);
+  ASSERT_EQ(static_cast<unsigned int>(count), cloned_obj->get_number_of_items());
+  ASSERT_EQ(100000, cloned_obj->get_number("key_0", true));
+  ASSERT_EQ(9999, cloned_obj->get_number("key_9999", true));
+  ASSERT_EQ(9999, cloned_obj->get_number("KEY_9999", false));
+  delete cloned;
+}
+
+TEST(TestPerformanceP1, LargeObjectWithJson5Comments)
+{
+  std::string json = "{\n";
+  for (int i = 0; i < 20; ++i)
+  {
+    json += "  // comment " + std::to_string(i) + "\n";
+    json += "  \"k" + std::to_string(i) + "\": " + std::to_string(i);
+    if (i + 1 < 20)
+    {
+      json += ",";
+    }
+    json += "\n";
+  }
+  json += "}";
+
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse5(json.c_str());
+  ASSERT_NE(nullptr, root);
+  auto* obj = dynamic_cast<TinyJSON::TJValueObject*>(root);
+  ASSERT_NE(nullptr, obj);
+  ASSERT_EQ(20u, obj->get_number_of_items());
+  ASSERT_EQ(40u, obj->get_number_of_elements());
+
+  for (int i = 0; i < 20; ++i)
+  {
+    const std::string key = "k" + std::to_string(i);
+    const std::string upper_key = "K" + std::to_string(i);
+    ASSERT_EQ(i, obj->get_number(key.c_str(), true));
+    ASSERT_EQ(i, obj->get_number(upper_key.c_str(), false));
+  }
+
+  obj->pop("k10");
+  ASSERT_FALSE(obj->has_key("k10", true));
+  ASSERT_EQ(19u, obj->get_number_of_items());
+  ASSERT_EQ(19, obj->get_number("k19", true));
+  ASSERT_EQ(19, obj->get_number("K19", false));
+
+  delete root;
+}

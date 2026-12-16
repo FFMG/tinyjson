@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.12] - 2026-12-16
+
+### Changed
+- Replaced `TJDictionary`'s sorted-array `memmove` indices ($O(N^2)$ insertion) with an $O(1)$ open-addressing FNV-1a hash table while preserving insertion order, with a small-object linear fast path ($\le 8$ keys), a lazily built case-insensitive hash index, `std::strcmp` for `char` keys, and an inline ASCII `fast_tolower` helper.
+
 ## [0.2.11] - 2026-12-16
 
 ### Changed

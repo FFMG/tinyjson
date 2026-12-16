@@ -54,6 +54,7 @@ set( Sources
   "testjson5objects.cpp"
   "testjson5misc.cpp"
   "testjson5newlines.cpp"
+  "testtinyjsonperformance.cpp"
 )
 add_executable(
   ${Project}

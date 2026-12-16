@@ -765,38 +765,26 @@ namespace TinyJSON
   };
 
   ///////////////////////////////////////
-  /// Protected Array class.
+  /// Protected Dictionary class.
   class TJDictionary
   {
   private:
-    /// <summary>
-    /// The dictionary data, the key and the index of the value
-    /// </summary>
-    struct dictionary_data
-    {
-      unsigned int _value_index;
-      const TJCHAR* _key;
-    };
-
-    /// <summary>
-    /// Structure that return the dictionary index, (or the nearest one)
-    /// and the flag 'was_found' tells us if the actual value was located.
-    /// </summary>
-    struct search_result {
-      int _dictionary_index;
-      bool _was_found;
-    };
+    static constexpr unsigned int TJ_HASH_EMPTY = 0xFFFFFFFFu;
+    static constexpr unsigned int TJ_DICT_INITIAL_CAPACITY = 8u;
+    static constexpr unsigned int TJ_DICT_HASH_THRESHOLD = 8u;
 
   public:
     TJDictionary()
       :
       _values(nullptr),
-      _values_dictionary_cs(nullptr),
-      _values_dictionary_ci(nullptr),
+      _hash_table_cs(nullptr),
+      _hash_table_ci(nullptr),
       _number_of_items(0),
-      _number_of_items_dictionary_cs(0),
-      _number_of_items_dictionary_ci(0),
-      _capacity(1)
+      _capacity(TJ_DICT_INITIAL_CAPACITY),
+      _hash_capacity_cs(0),
+      _hash_count_cs(0),
+      _hash_capacity_ci(0),
+      _hash_count_ci(0)
     {
     }
 
@@ -806,97 +794,57 @@ namespace TinyJSON
     }
 
     /// <summary>
-    /// Remove a value at a certain value.
+    /// Remove a value by its case-sensitive key.
     /// </summary>
     /// <param name="key"></param>
     /// <returns></returns>
     bool pop(const TJCHAR* key)
     {
-      // get the index of both values, the case sentitive one
-      // is the one we want to remove
-      auto binary_search_result_cs = binary_search(key, true);
-      auto dictionary_index_cs = binary_search_result_cs._dictionary_index;
-      int value_index_cs = binary_search_result_cs._was_found ? _values_dictionary_cs[dictionary_index_cs]._value_index : -1;
-
-      // the case insensitive one is a little more complex.
-      // if we have "a" and "A" in our database and we want to pop("a")
-      // then we have to make sure that we get the correct one.
-      auto binary_search_result_ci = binary_search(key, false);
-      auto dictionary_index_ci = binary_search_result_ci._dictionary_index;
-      int value_index_ci = binary_search_result_ci._was_found ? _values_dictionary_ci[dictionary_index_ci]._value_index : -1;
-
-      // if we have no indexes then we have noting to pop.
-      if (value_index_cs == -1)
+      if (nullptr == key || nullptr == _values || _number_of_items == 0)
       {
         return false;
       }
 
-      // surely if we have one we must have the other.
-      TJASSERT(value_index_ci != -1);
-
-      // if both indexes are the same, then we can just remove them.
-      if (value_index_cs == value_index_ci)
+      const unsigned int value_index = find_index_cs(key);
+      if (value_index == TJ_HASH_EMPTY)
       {
-        /// life is good, we are all pointing at the same code.
-        // so we can remove both values at the indexes we found aleady.
-        remove_dictionary_data_by_dictionary_index
-        (
-          binary_search_result_cs._dictionary_index,
-          _number_of_items_dictionary_cs,
-          _values_dictionary_cs
-        );
-        remove_dictionary_data_by_dictionary_index
-        (
-          binary_search_result_ci._dictionary_index,
-          _number_of_items_dictionary_ci,
-          _values_dictionary_ci
-        );
+        return false;
       }
-      else
-        if (value_index_cs != value_index_ci)
-        {
-          // this is a bit more difficult, while we found the exact match
-          // there seem to be a case insensitive match as well.
-          // so we now have to remove it by index.
 
-          // we know that the case sensitive one was found ... so it can be removed.
-          remove_dictionary_data_by_dictionary_index
-          (
-            binary_search_result_cs._dictionary_index,
-            _number_of_items_dictionary_cs,
-            _values_dictionary_cs
-          );
-
-          // the issue is the one that is not case sensitive, we nee to remove the correct one.
-          remove_dictionary_data_by_value_index(
-            value_index_cs,
-            _number_of_items_dictionary_ci,
-            _values_dictionary_ci
-          );
-        }
-
-      // shift the value to the right and update the counter.
-      shift_value_right(value_index_cs);
+      // Delete the removed member and shift the remaining pointers to preserve insertion order.
+      delete _values[value_index];
+      if (value_index + 1 < _number_of_items)
+      {
+        memmove(
+          &_values[value_index],
+          &_values[value_index + 1],
+          (_number_of_items - value_index - 1) * sizeof(TJMember*));
+      }
       --_number_of_items;
+
+      // Invalidate the lazy case-insensitive index if it was built.
+      free_hash_table_ci();
+
+      // Rebuild the case-sensitive hash table in place so all shifted indices stay exact.
+      if (nullptr != _hash_table_cs)
+      {
+        rebuild_hash_table_cs();
+      }
       return true;
     }
 
     /// <summary>
-    /// Initialise all the values.
+    /// Initialise the backing storage.
     /// We only do it when needed.
     /// </summary>
-    void initilize()
+    void initialise()
     {
       _values = new TJMember * [_capacity];
-      _values_dictionary_cs = new dictionary_data[_capacity];
-      _values_dictionary_ci = new dictionary_data[_capacity];
       _number_of_items = 0;
-      _number_of_items_dictionary_cs = 0;
-      _number_of_items_dictionary_ci = 0;
     }
 
     /// <summary>
-    /// set a value in our dictionary, if the value exists, (by name)
+    /// Set a value in our dictionary, if the value exists (by name)
     /// we will replace the old value with the new value.
     /// </summary>
     void set(TJMember* value, const parse_options& options)
@@ -908,7 +856,7 @@ namespace TinyJSON
     }
 
     /// <summary>
-    /// set a value in our dictionary, if the value exists, (by name)
+    /// Set a value in our dictionary, if the value exists (by name)
     /// we will replace the old value with the new value.
     /// </summary>
     /// <returns>True if an existing value was replaced.</returns>
@@ -916,7 +864,7 @@ namespace TinyJSON
     {
       if (nullptr == _values)
       {
-        initilize();
+        initialise();
       }
 
       const TJCHAR* key = value->name();
@@ -924,74 +872,52 @@ namespace TinyJSON
       {
         if (_number_of_items == _capacity)
         {
-          grow();
+          grow_values();
         }
         _values[_number_of_items++] = value;
         return false;
       }
 
-      // check if the key already exists, if it does simply update the value.
-      // we need to update the values in both case sensitive and insensitive
-      auto binary_search_result_cs = binary_search(key, true);
-      if (true == binary_search_result_cs._was_found)
+      // Check if the key already exists; if it does, replace the member in place.
+      const unsigned int existing_index = find_index_cs(key);
+      if (existing_index != TJ_HASH_EMPTY)
       {
-        replace_dictionaries_data(value, binary_search_result_cs._dictionary_index);
+        if (_values[existing_index] != value)
+        {
+          delete _values[existing_index];
+          _values[existing_index] = value;
+        }
         return true;
       }
 
-      // check if the value can be added.
-      // if not grow both the dictionary and the value.
+      // Append the new member while preserving insertion order.
       if (_number_of_items == _capacity)
       {
-        grow();
+        grow_values();
       }
-
-      // get the value index.
-      auto value_index = _number_of_items++;
+      const unsigned int value_index = _number_of_items++;
       _values[value_index] = value;
 
-      ///
-      // Add the item to the case sensitive dictionary
-      // 
-      //  shift everything to the left.
-      auto dictionary_index_cs = binary_search_result_cs._dictionary_index;
-      // check that we will have space.
-      TJASSERT((_number_of_items_dictionary_cs + 1) <= _capacity);
+      // Maintain the case-sensitive hash table once we exceed the small-object threshold.
+      if (nullptr != _hash_table_cs)
+      {
+        insert_hash_cs(key, value_index);
+      }
+      else if (_number_of_items > TJ_DICT_HASH_THRESHOLD)
+      {
+        allocate_and_build_hash_table_cs(TJ_DICT_HASH_THRESHOLD << 1);
+      }
 
-      // add the dictionary index value
-      add_dictionary_data(
-        key,
-        value_index,
-        dictionary_index_cs,
-        _values_dictionary_cs,
-        _number_of_items_dictionary_cs
-      );
-
-      // we will also need the ci data
-      auto binary_search_result_ci = binary_search(key, false);
-
-      //  shift everything to the left.
-      auto dictionary_index_ci = binary_search_result_ci._dictionary_index;
-
-      // if this item exists already, we are inserting at the same spot
-      // but it does not matter as we will be shifting things around.
-
-      // check that we will have space.
-      TJASSERT((_number_of_items_dictionary_ci + 1) <= _capacity);
-
-      // add the dictionary index value
-      add_dictionary_data(
-        key,
-        value_index,
-        dictionary_index_ci,
-        _values_dictionary_ci,
-        _number_of_items_dictionary_ci
-      );
+      // Only maintain the case-insensitive hash table if it has already been lazily created.
+      if (nullptr != _hash_table_ci)
+      {
+        insert_hash_ci(key, value_index);
+      }
       return false;
     }
 
     /// <summary>
-    /// Get the size of the array, (not the capacity).
+    /// Get the size of the array (not the capacity).
     /// </summary>
     /// <returns></returns>
     unsigned int size() const
@@ -1010,512 +936,344 @@ namespace TinyJSON
     }
 
     /// <summary>
-    /// Find a single value using the given lambda function to compare,
+    /// Find a single value by key.
     /// </summary>
-    /// <typeparam name="Compare"></typeparam>
-    /// <param name="compare"></param>
+    /// <param name="key"></param>
+    /// <param name="case_sensitive"></param>
     /// <returns></returns>
     TJMember* at(const TJCHAR* key, bool case_sensitive) const
     {
-      // look in the dictionary depending on the case sensitivity.
-      auto binary_search_result = binary_search(key, case_sensitive);
+      if (nullptr == key || nullptr == _values || _number_of_items == 0)
+      {
+        return nullptr;
+      }
 
-      // if we found it, return the actual index value.
-      int index = binary_search_result._was_found ?
-        (case_sensitive ?
-          _values_dictionary_cs[binary_search_result._dictionary_index]._value_index
-          :
-          _values_dictionary_ci[binary_search_result._dictionary_index]._value_index
-          )
-        : -1;
-
-      return index != -1 ? _values[index] : nullptr;
+      const unsigned int index = case_sensitive ? find_index_cs(key) : find_index_ci(key);
+      return index != TJ_HASH_EMPTY ? _values[index] : nullptr;
     }
 
   private:
     /// <summary>
-    /// The pointers we will take ownership of.
+    /// The pointers we will take ownership of, stored in insertion order.
     /// </summary>
     TJMember** _values;
 
     /// <summary>
-    /// The key value pairs to help case sensitive binary search.
+    /// Open-addressing hash table storing indices into _values for case-sensitive lookups.
+    /// Allocated lazily once the object grows past TJ_DICT_HASH_THRESHOLD.
     /// </summary>
-    dictionary_data* _values_dictionary_cs;
+    unsigned int* _hash_table_cs;
 
     /// <summary>
-    /// The key value pairs to help case insensitive binary search.
+    /// Open-addressing hash table storing indices into _values for case-insensitive lookups.
+    /// Allocated lazily on the first case-insensitive lookup past TJ_DICT_HASH_THRESHOLD.
     /// </summary>
-    dictionary_data* _values_dictionary_ci;
+    mutable unsigned int* _hash_table_ci;
 
     /// <summary>
-    /// The number of items in the array
+    /// The number of items in the array.
     /// </summary>
     unsigned int _number_of_items;
 
     /// <summary>
-    /// The current number of items in the case sensitive dictionary
-    /// This might not always be the same, (for a brief time)
-    /// As the number of items
-    /// </summary>
-    unsigned int _number_of_items_dictionary_cs;
-
-    /// <summary>
-    /// The current number of items in the case insensitive dictionary
-    /// This might not always be the same, (for a brief time)
-    /// As the number of items
-    /// </summary>
-    unsigned int _number_of_items_dictionary_ci;
-
-    /// <summary>
-    /// The capacity of both the dictionary and the values.
-    /// When we grow the value we grow both dictionaries as well.
+    /// The capacity of the _values array.
     /// </summary>
     unsigned int _capacity;
 
     /// <summary>
-    /// Update the value of the key for a given dictionary.
+    /// Power-of-two capacity and entry count of _hash_table_cs.
     /// </summary>
-    /// <param name="key"></param>
-    /// <param name="dictionary_index"></param>
-    /// <param name="dictionary"></param>
-    static void replace_dictionary_data
-    (
-      const TJCHAR* key,
-      unsigned int dictionary_index,
-      dictionary_data*& dictionary
-    )
+    unsigned int _hash_capacity_cs;
+    unsigned int _hash_count_cs;
+
+    /// <summary>
+    /// Power-of-two capacity and entry count of _hash_table_ci.
+    /// </summary>
+    mutable unsigned int _hash_capacity_ci;
+    mutable unsigned int _hash_count_ci;
+
+    static inline TJCHAR fast_tolower(TJCHAR c) noexcept
     {
-      // we also need to update the name as we are now pointing somewhere else
-      dictionary[dictionary_index]._key = key;
+      return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
+        ? static_cast<TJCHAR>(c + ('a' - 'A'))
+        : c;
+    }
+
+    static bool keys_equal_cs(const TJCHAR* s1, const TJCHAR* s2) noexcept
+    {
+#if TJ_USE_CHAR == 1
+      return std::strcmp(s1, s2) == 0;
+#else
+      while (*s1 == *s2)
+      {
+        if (*s1 == TJ_NULL_TERMINATOR)
+        {
+          return true;
+        }
+        ++s1;
+        ++s2;
+      }
+      return false;
+#endif
+    }
+
+    static bool keys_equal_ci(const TJCHAR* s1, const TJCHAR* s2) noexcept
+    {
+      while (fast_tolower(*s1) == fast_tolower(*s2))
+      {
+        if (*s1 == TJ_NULL_TERMINATOR)
+        {
+          return true;
+        }
+        ++s1;
+        ++s2;
+      }
+      return false;
+    }
+
+    static size_t hash_key_cs(const TJCHAR* key) noexcept
+    {
+      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+      unsigned long long hash = 14695981039346656037ULL;
+      while (*key != TJ_NULL_TERMINATOR)
+      {
+        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(*key));
+        hash *= 1099511628211ULL;
+        ++key;
+      }
+      return static_cast<size_t>(hash);
+    }
+
+    static size_t hash_key_ci(const TJCHAR* key) noexcept
+    {
+      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+      unsigned long long hash = 14695981039346656037ULL;
+      while (*key != TJ_NULL_TERMINATOR)
+      {
+        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(fast_tolower(*key)));
+        hash *= 1099511628211ULL;
+        ++key;
+      }
+      return static_cast<size_t>(hash);
+    }
+
+    static unsigned int next_power_of_two(unsigned int value) noexcept
+    {
+      unsigned int cap = 16u;
+      while (cap < value)
+      {
+        cap <<= 1;
+      }
+      return cap;
     }
 
     /// <summary>
-    /// Delete all the pointers in the arrays and the array themselves.
+    /// Delete all the pointers in the array and the hash tables.
     /// </summary>
     void clean()
     {
-      if (nullptr == _values)
+      if (nullptr != _values)
       {
-        return;
+        for (unsigned int i = 0; i < _number_of_items; ++i)
+        {
+          delete _values[i];
+        }
+        delete[] _values;
+        _values = nullptr;
       }
 
-      for (unsigned int i = 0; i < _number_of_items; ++i)
+      if (nullptr != _hash_table_cs)
       {
-        delete _values[i];
+        delete[] _hash_table_cs;
+        _hash_table_cs = nullptr;
+        _hash_capacity_cs = 0;
+        _hash_count_cs = 0;
       }
 
-      // clean up the old values and point it to the temp values.
-      delete[] _values;
-      _values = nullptr;
+      free_hash_table_ci();
+    }
 
-      delete[] _values_dictionary_cs;
-      _values_dictionary_cs = nullptr;
-
-      delete[] _values_dictionary_ci;
-      _values_dictionary_ci = nullptr;
+    void free_hash_table_ci() const
+    {
+      if (nullptr != _hash_table_ci)
+      {
+        delete[] _hash_table_ci;
+        _hash_table_ci = nullptr;
+        _hash_capacity_ci = 0;
+        _hash_count_ci = 0;
+      }
     }
 
     /// <summary>
-    /// Grow the array and the dictionary array by nultiplying the capacity by 2.
+    /// Grow the _values array by doubling its capacity.
     /// </summary>
-    void grow()
+    void grow_values()
     {
-      // grow the capacity
       _capacity = _capacity << 1;
       TJASSERT(_capacity > _number_of_items);
 
-      // create the new containers as temp containers
       auto temp_values = new TJMember * [_capacity];
-      auto temp_values_dictionary_cs = new dictionary_data[_capacity];
-      auto temp_values_dictionary_ci = new dictionary_data[_capacity];
-
-      // just move the data from one to the other as we will take ownership of it.
-      memmove(temp_values, _values, _number_of_items * sizeof(TJMember*));
-      memmove(temp_values_dictionary_cs, _values_dictionary_cs, _number_of_items_dictionary_cs * sizeof(dictionary_data));
-      memmove(temp_values_dictionary_ci, _values_dictionary_ci, _number_of_items_dictionary_ci * sizeof(dictionary_data));
-
-      // replace the old values
+      memcpy(temp_values, _values, _number_of_items * sizeof(TJMember*));
       delete[] _values;
       _values = temp_values;
-
-      // replace the old dictionary values.
-      delete[] _values_dictionary_cs;
-      _values_dictionary_cs = temp_values_dictionary_cs;
-
-      // replace the old dictionary values.
-      delete[] _values_dictionary_ci;
-      _values_dictionary_ci = temp_values_dictionary_ci;
     }
 
-    /// <summary>
-    /// Remove a directory index at a given entry
-    /// </summary>
-    /// <param name="key">The key we are looking to remove.</param>
-    /// <param name="case_sensitive">If we want to remove it from the case sensitive dictionary or not.</param>
-    bool remove_dictionary_data(const TJCHAR* key, bool case_sensitive)
+    void allocate_and_build_hash_table_cs(unsigned int new_capacity)
     {
-      // search for the key 
-      auto binary_search_result = binary_search(key, case_sensitive);
-      if (false == binary_search_result._was_found)
+      delete[] _hash_table_cs;
+      _hash_capacity_cs = new_capacity;
+      _hash_table_cs = new unsigned int[_hash_capacity_cs];
+      rebuild_hash_table_cs();
+    }
+
+    void rebuild_hash_table_cs()
+    {
+      for (unsigned int i = 0; i < _hash_capacity_cs; ++i)
       {
-        return false;
+        _hash_table_cs[i] = TJ_HASH_EMPTY;
       }
-
-      if (case_sensitive == true)
+      _hash_count_cs = 0;
+      const unsigned int mask = _hash_capacity_cs - 1;
+      for (unsigned int i = 0; i < _number_of_items; ++i)
       {
-        remove_dictionary_data_by_dictionary_index
-        (
-          binary_search_result._dictionary_index,
-          _number_of_items_dictionary_cs,
-          _values_dictionary_cs
-        );
-        return true;
-      }
-
-      remove_dictionary_data_by_dictionary_index
-      (
-        binary_search_result._dictionary_index,
-        _number_of_items_dictionary_ci,
-        _values_dictionary_ci
-      );
-      return true;
-    }
-
-    /// <summary>
-    /// Remove a dictionary entry at a given index.
-    /// </summary>
-    /// <param name="dictionary_index">The dictionary index.</param>
-    /// <param name="dictionary_size"></param>
-    /// <param name="dictionary">The dictionary we will be looking in</param>
-    static void remove_dictionary_data_by_dictionary_index
-    (
-      const unsigned int dictionary_index,
-      unsigned int& dictionary_size,
-      dictionary_data*& dictionary
-    )
-    {
-      auto index = dictionary[dictionary_index]._value_index;
-      remove_dictionary_data(
-        dictionary_index,
-        dictionary,
-        dictionary_size
-      );
-
-      // finally we need to move all the index _after_ the dictionary index down by one.
-      uppdate_dictionary_data_by_value_index(
-        index,
-        dictionary_size,
-        dictionary
-      );
-    }
-
-    /// <summary>
-    /// Remove a dictionary entry given the value index we are looking for.
-    /// </summary>
-    /// <param name="index">The value index we are looking for.</param>
-    /// <param name="dictionary_size"></param>
-    /// <param name="dictionary">The dictionary we will be looking in</param>
-    static void remove_dictionary_data_by_value_index(
-      const unsigned int index,
-      unsigned int& dictionary_size,
-      dictionary_data*& dictionary
-    )
-    {
-      // finally we need to move all the index _after_ the dictionary index down by one.
-      for (unsigned int i = 0; i < dictionary_size; ++i)
-      {
-        auto value_index = dictionary[i]._value_index;
-        if (value_index != index)
+        const TJCHAR* k = _values[i]->name();
+        if (nullptr == k)
         {
           continue;
         }
-        shift_dictionary_right(value_index, dictionary, dictionary_size);
+        unsigned int slot = static_cast<unsigned int>(hash_key_cs(k)) & mask;
+        while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
+        {
+          slot = (slot + 1) & mask;
+        }
+        _hash_table_cs[slot] = i;
+        ++_hash_count_cs;
+      }
+    }
 
-        // update the counter
-        --dictionary_size;
-
-        // finally we need to move all the index _after_ the dictionary index down by one.
-        uppdate_dictionary_data_by_value_index(
-          value_index,
-          dictionary_size,
-          dictionary
-        );
-
-        // we have to get out as we removed them one and only.
+    void insert_hash_cs(const TJCHAR* key, unsigned int value_index)
+    {
+      if ((_hash_count_cs + 1) * 10u >= _hash_capacity_cs * 7u)
+      {
+        allocate_and_build_hash_table_cs(_hash_capacity_cs << 1);
         return;
       }
+      const unsigned int mask = _hash_capacity_cs - 1;
+      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
+      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_cs[slot] = value_index;
+      ++_hash_count_cs;
     }
 
-    /// <summary>
-    /// As we removed a value index we need to shift all the value indexes
-    /// That are past the value index.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <param name="dictionary_size"></param>
-    /// <param name="dictionary"></param>
-    static void uppdate_dictionary_data_by_value_index(
-      const unsigned int index,
-      const unsigned int dictionary_size,
-      dictionary_data*& dictionary
-    )
+    void allocate_and_build_hash_table_ci(unsigned int new_capacity) const
     {
-      // finally we need to move all the index _after_ the dictionary index down by one.
-      for (unsigned int i = 0; i < dictionary_size; ++i)
+      delete[] _hash_table_ci;
+      _hash_capacity_ci = new_capacity;
+      _hash_table_ci = new unsigned int[_hash_capacity_ci];
+      for (unsigned int i = 0; i < _hash_capacity_ci; ++i)
       {
-        if (dictionary[i]._value_index >= index)
+        _hash_table_ci[i] = TJ_HASH_EMPTY;
+      }
+      _hash_count_ci = 0;
+      const unsigned int mask = _hash_capacity_ci - 1;
+      for (unsigned int i = 0; i < _number_of_items; ++i)
+      {
+        const TJCHAR* k = _values[i]->name();
+        if (nullptr == k)
         {
-          --dictionary[i]._value_index;
+          continue;
         }
-      }
-    }
-
-    /// <summary>
-    /// Replace both the dictionarry data.
-    /// </summary>
-    /// <param name="value"></param>
-    /// <param name="dictionary_index_cs"></param>
-    void replace_dictionaries_data(TJMember* value, unsigned int dictionary_index_cs)
-    {
-      // we need to search the case insensitive one now
-      // this is because the key is actually shared around.
-      // so we first look for it ... then we replace it.
-      auto binary_search_result_ci = binary_search(value->name(), false);
-
-      auto index = _values_dictionary_cs[dictionary_index_cs]._value_index;
-      if (_values[index] != value)
-      {
-        delete _values[index];
-        _values[index] = value;
-      }
-      replace_dictionary_data(value->name(), dictionary_index_cs, _values_dictionary_cs);
-
-      // remove the case insensitive
-      auto dictionary_index_ci = binary_search_result_ci._dictionary_index;
-      TJASSERT(true == binary_search_result_ci._was_found);
-      if (true == binary_search_result_ci._was_found)
-      {
-        TJASSERT(dictionary_index_ci == static_cast<int>(dictionary_index_cs));
-        replace_dictionary_data(value->name(), dictionary_index_ci, _values_dictionary_ci);
-      }
-    }
-
-    /// <summary>
-    /// Remove a single dictionary entry shift the data.
-    /// </summary>
-    /// <param name="dictionary_index"></param>
-    /// <param name="dictionary"></param>
-    /// <param name="dictionary_size"></param>
-    static void remove_dictionary_data(
-      unsigned int dictionary_index,
-      dictionary_data*& dictionary,
-      unsigned int& dictionary_size
-    )
-    {
-      shift_dictionary_right(dictionary_index, dictionary, dictionary_size);
-
-      // we don't have any cleanup to do so we just subtract the index.
-      --dictionary_size;
-    }
-
-    /// <summary>
-    /// Add the value to the dictionary
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="value_index"></param>
-    /// <param name="dictionary_index"></param>
-    static void add_dictionary_data(
-      const TJCHAR* key,
-      unsigned int value_index,
-      unsigned int dictionary_index,
-      dictionary_data*& dictionary,
-      unsigned int& dictionary_size
-    )
-    {
-      shift_dictionary_left(
-        dictionary_index,
-        dictionary,
-        dictionary_size
-      );
-
-      // build the new dictionary dta data
-      dictionary_data dictionary_data = { value_index, key };
-
-      // finally set the dictionary at the correct value
-      dictionary[dictionary_index] = dictionary_data;
-      ++dictionary_size;
-    }
-
-    /// <summary>
-    /// Custom case compare that probably will not work with
-    /// locals and so on.
-    /// </summary>
-    /// <param name="s1"></param>
-    /// <param name="s2"></param>
-    /// <returns></returns>
-    static int case_compare(const TJCHAR* s1, const TJCHAR* s2, bool case_sensitive)
-    {
-      if (true == case_sensitive)
-      {
-        while (*s1 == *s2)
+        unsigned int slot = static_cast<unsigned int>(hash_key_ci(k)) & mask;
+        while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
         {
-          if (*s1++ == TJ_NULL_TERMINATOR)
+          slot = (slot + 1) & mask;
+        }
+        _hash_table_ci[slot] = i;
+        ++_hash_count_ci;
+      }
+    }
+
+    void insert_hash_ci(const TJCHAR* key, unsigned int value_index)
+    {
+      if ((_hash_count_ci + 1) * 10u >= _hash_capacity_ci * 7u)
+      {
+        allocate_and_build_hash_table_ci(_hash_capacity_ci << 1);
+        return;
+      }
+      const unsigned int mask = _hash_capacity_ci - 1;
+      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
+      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_ci[slot] = value_index;
+      ++_hash_count_ci;
+    }
+
+    unsigned int find_index_cs(const TJCHAR* key) const
+    {
+      if (nullptr == _hash_table_cs)
+      {
+        for (unsigned int i = 0; i < _number_of_items; ++i)
+        {
+          const TJCHAR* existing_key = _values[i]->name();
+          if (nullptr != existing_key && keys_equal_cs(existing_key, key))
           {
-            return 0;
+            return i;
           }
-          ++s2;
         }
-        return (*s1 < *s2) ? -1 : 1;
+        return TJ_HASH_EMPTY;
       }
 
-      while (tolower(static_cast<unsigned char>(*s1)) == tolower(static_cast<unsigned char>(*s2)))
+      const unsigned int mask = _hash_capacity_cs - 1;
+      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
+      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
       {
-        if (*s1++ == TJ_NULL_TERMINATOR)
+        const unsigned int idx = _hash_table_cs[slot];
+        if (keys_equal_cs(_values[idx]->name(), key))
         {
-          return 0;
+          return idx;
         }
-        ++s2;
+        slot = (slot + 1) & mask;
       }
-      return tolower(static_cast<unsigned char>(*s1)) - tolower(static_cast<unsigned char>(*s2));
+      return TJ_HASH_EMPTY;
     }
 
-    /// <summary>
-    /// Do a binary search and return either the exact location of the item
-    /// or the location of the item we should insert in the dictionary if we want to keep 
-    /// the key order valid.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="case_sensitive">If the search is case sensitive or not.</param>
-    /// <returns></returns>
-    search_result binary_search(const TJCHAR* key, bool case_sensitive) const
+    unsigned int find_index_ci(const TJCHAR* key) const
     {
-      if (case_sensitive == true)
+      if (nullptr == _hash_table_ci)
       {
-        return binary_search(key, _values_dictionary_cs, _number_of_items_dictionary_cs, true);
-      }
-      return binary_search(key, _values_dictionary_ci, _number_of_items_dictionary_ci, false);
-    }
-
-    /// <summary>
-    /// Do a binary search and return either the exact location of the item
-    /// or the location of the item we should insert in the dictionary if we want to keep 
-    /// the key order valid.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="dictionary"></param>
-    /// <param name="dictionary_size"></param>
-    /// <param name="case_sensitive"></param>
-    /// <returns></returns>
-    static search_result binary_search(
-      const TJCHAR* key,
-      const dictionary_data* dictionary,
-      const unsigned int dictionary_size,
-      bool case_sensitive
-    )
-    {
-      if (dictionary_size == 0)
-      {
-        //  we have no data, so we have to put it in the first place.
-        search_result result = {};
-        result._was_found = false;
-        result._dictionary_index = 0;
-        return result;
-      }
-
-      int first = 0;
-      int last = dictionary_size - 1;
-      int middle = 0;
-      while (first <= last)
-      {
-        // the middle is the floor.
-        middle = static_cast<unsigned int>(first + (last - first) / 2);
-        // we do not want duplicate keys
-        auto compare = case_compare(dictionary[middle]._key, key, case_sensitive);
-        if (compare == 0)
+        if (_number_of_items <= TJ_DICT_HASH_THRESHOLD)
         {
-          search_result result = {};
-          result._was_found = true;
-          result._dictionary_index = middle;
-          return result;
+          for (unsigned int i = 0; i < _number_of_items; ++i)
+          {
+            const TJCHAR* existing_key = _values[i]->name();
+            if (nullptr != existing_key && keys_equal_ci(existing_key, key))
+            {
+              return i;
+            }
+          }
+          return TJ_HASH_EMPTY;
         }
-        if (compare < 0)
+        const unsigned int required_capacity = next_power_of_two((_number_of_items * 10u) / 7u + 1u);
+        allocate_and_build_hash_table_ci(required_capacity);
+      }
+
+      const unsigned int mask = _hash_capacity_ci - 1;
+      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
+      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
+      {
+        const unsigned int idx = _hash_table_ci[slot];
+        if (keys_equal_ci(_values[idx]->name(), key))
         {
-          first = middle + 1;
+          return idx;
         }
-        else
-        {
-          last = middle - 1;
-        }
+        slot = (slot + 1) & mask;
       }
-
-      search_result result = {};
-      result._was_found = false;
-      result._dictionary_index = first;
-      return result;
-    }
-
-    /// <summary>
-    /// Shift everything one position to the right from the index value given.
-    /// </summary>
-    /// <param name="dictionary_index"></param>
-    static void shift_dictionary_right(
-      int dictionary_index,
-      dictionary_data*& dictionary,
-      const unsigned int dictionary_size
-    )
-    {
-      if (dictionary_size == 0)
-      {
-        return;
-      }
-
-      // shift everything in memory a little to the left.
-      memmove(
-        &dictionary[dictionary_index],                                  // we are moving +1 to the left
-        &dictionary[dictionary_index + 1],                                      // we are moving from here.
-        (dictionary_size - dictionary_index - 1) * sizeof(dictionary_data)); // we are moving the total number of elements less were we are shifting from.
-    }
-
-    /// <summary>
-    /// Shift everything one position to the right from the index value given.
-    /// </summary>
-    /// <param name="value_index"></param>
-    void shift_value_right(int value_index)
-    {
-      if (_number_of_items == 0)
-      {
-        return;
-      }
-
-      delete _values[value_index];
-
-      // shift everything in memory a little to the left.
-      memmove(
-        &_values[value_index],                                  // we are moving +1 to the left
-        &_values[value_index + 1],                                      // we are moving from here.
-        (_number_of_items - value_index - 1) * sizeof(TJMember*)); // we are moving the total number of elements less were we are shifting from.
-    }
-
-    /// <summary>
-    /// Shift everything one position to the left from the index value given.
-    /// </summary>
-    /// <param name="dictionary_index"></param>
-    static void shift_dictionary_left(
-      int dictionary_index,
-      dictionary_data*& dictionary,
-      const unsigned int dictionary_size
-    )
-    {
-      if (dictionary_size == 0)
-      {
-        return;
-      }
-
-      // shift everything in memory a little to the left.
-      memmove(
-        &dictionary[dictionary_index + 1],                                  // we are moving +1 to the left
-        &dictionary[dictionary_index],                                      // we are moving from here.
-        (dictionary_size - dictionary_index) * sizeof(dictionary_data)); // we are moving the total number of elements less were we are shifting from.
+      return TJ_HASH_EMPTY;
     }
 
     // no copies.
@@ -1934,6 +1692,14 @@ namespace TinyJSON
     }
 
 
+    static inline int fast_tolower_int(TJCHAR c) noexcept
+    {
+      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+      return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
+        ? static_cast<int>(c + ('a' - 'A'))
+        : static_cast<int>(static_cast<UnsignedTJChar>(c));
+    }
+
     /// <summary>
     /// Custom case compare that probably will not work with
     /// locals and so on.
@@ -1945,6 +1711,9 @@ namespace TinyJSON
     {
       if (true == case_sensitive)
       {
+#if TJ_USE_CHAR == 1
+        return std::strcmp(s1, s2);
+#else
         while (*s1 == *s2)
         {
           if (*s1++ == TJ_NULL_TERMINATOR)
@@ -1954,9 +1723,10 @@ namespace TinyJSON
           ++s2;
         }
         return (*s1 < *s2) ? -1 : 1;
+#endif
       }
 
-      while (tolower(static_cast<unsigned char>(*s1)) == tolower(static_cast<unsigned char>(*s2)))
+      while (fast_tolower_int(*s1) == fast_tolower_int(*s2))
       {
         if (*s1++ == TJ_NULL_TERMINATOR)
         {
@@ -1964,7 +1734,7 @@ namespace TinyJSON
         }
         ++s2;
       }
-      return tolower(static_cast<unsigned char>(*s1)) - tolower(static_cast<unsigned char>(*s2));
+      return fast_tolower_int(*s1) - fast_tolower_int(*s2);
     }
 
     /// <summary>
