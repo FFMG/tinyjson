@@ -63,7 +63,7 @@ TEST(TestFloatPrecision, WholeNumbersAreWrittenAsIntegers)
 
 TEST(TestFloatPrecision, ValuesSurviveAWriteAndParse)
 {
-  const long double values[] = { 6.231, 6.398, 0.8606, 170.804, 0.054157, 0.6419850055874997, -55.72599644158768, 0.1, 0.3 };
+  const long double values[] = { 6.231, 6.398, 0.8606, 170.804, 0.054157, 0.6419850055874997, -55.72599644158768, 0.1, 0.3, 9.123456789012345, 1.0000000000000002 };
   for (const auto value : values)
   {
     ASSERT_DOUBLE_EQ(static_cast<double>(value), static_cast<double>(write_and_parse(value)));
@@ -97,4 +97,5 @@ TEST(TestFloatPrecision, NearWholeNumberPreservesPrecision)
 {
   ASSERT_EQ(std::string(R"({"a":5.999999999999999})"), dump_float(5.999999999999999));
   ASSERT_EQ(std::string(R"({"a":-5.999999999999999})"), dump_float(-5.999999999999999));
+  ASSERT_EQ(std::string(R"({"a":1.0000000000000002})"), dump_float(1.0000000000000002));
 }
