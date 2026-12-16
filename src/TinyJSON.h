@@ -57,6 +57,7 @@
 // v0.2.12 - Replaced `TJDictionary`'s sorted-array `memmove` indices ($O(N^2)$ insertion) with an $O(1)$ open-addressing FNV-1a hash table
 //           parse_options is now shared rather than copied ... 
 //           Optimised `dump()` / `internal_dump()`
+//           Eliminates RTTI overhead on every getter call.
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 12;
@@ -765,10 +766,28 @@ class TJDictionary;
     }
 
   protected:
+    enum class ValueType : unsigned char
+    {
+      unknown,
+      null_type,
+      boolean_type,
+      string_type,
+      number_int_type,
+      number_float_type,
+      number_exponent_type,
+      array_type,
+      object_type,
+      comment_type
+    };
+
     using shared_parse_options = std::shared_ptr<const parse_options>;
 
     shared_parse_options _parse_options;
+    ValueType _value_type;
 
+    TJValue(ValueType type) noexcept;
+    TJValue(ValueType type, const parse_options& options);
+    TJValue(ValueType type, const shared_parse_options& options) noexcept;
     TJValue(const shared_parse_options& options) noexcept;
     static const parse_options& default_parse_options();
     const parse_options& get_parse_options() const noexcept;
@@ -1836,6 +1855,9 @@ class TJDictionary;
   class TJValueNumber : public TJValue
   {
   protected:
+    TJValueNumber(ValueType type, bool is_negative) noexcept;
+    TJValueNumber(ValueType type, bool is_negative, const parse_options& options);
+    TJValueNumber(ValueType type, bool is_negative, const shared_parse_options& options) noexcept;
     TJValueNumber(bool is_negative) noexcept;
     TJValueNumber(bool is_negative, const parse_options& options);
     TJValueNumber(bool is_negative, const shared_parse_options& options) noexcept;

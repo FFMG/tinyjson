@@ -442,4 +442,97 @@ TEST(TestPerformanceP6, DumpLargeObjectAndArrayRoundTrip)
   delete reparsed_indented;
 }
 
+TEST(TestPerformanceP7, TypeTagGettersNonStrictAndConversions)
+{
+  TinyJSON::TJValueNumberInt v_int(42LL);
+  TinyJSON::TJValueNumberInt v_zero(0LL);
+  TinyJSON::TJValueNumberFloat v_float(3.5L);
+  TinyJSON::TJValueNumberExponent v_exp(1ULL, 5ULL, 1u, 2, false); // 1.5e+2 = 150
+  TinyJSON::TJValueBoolean v_true(true);
+  TinyJSON::TJValueBoolean v_false(false);
+  TinyJSON::TJValueNull v_null;
+  TinyJSON::TJValueString v_str("hello");
+
+  const TinyJSON::TJValue& b_int = v_int;
+  const TinyJSON::TJValue& b_zero = v_zero;
+  const TinyJSON::TJValue& b_float = v_float;
+  const TinyJSON::TJValue& b_exp = v_exp;
+  const TinyJSON::TJValue& b_true = v_true;
+  const TinyJSON::TJValue& b_false = v_false;
+  const TinyJSON::TJValue& b_null = v_null;
+  const TinyJSON::TJValue& b_str = v_str;
+
+  // get_number()
+  ASSERT_EQ(42, b_int.get_number());
+  ASSERT_EQ(3, b_float.get_number());
+  ASSERT_EQ(150, b_exp.get_number());
+  ASSERT_EQ(1, b_true.get_number());
+  ASSERT_EQ(0, b_false.get_number());
+  ASSERT_EQ(0, b_null.get_number());
+
+  // get_float()
+  ASSERT_DOUBLE_EQ(42.0, static_cast<double>(b_int.get_float()));
+  ASSERT_DOUBLE_EQ(3.5, static_cast<double>(b_float.get_float()));
+  ASSERT_DOUBLE_EQ(150.0, static_cast<double>(b_exp.get_float()));
+  ASSERT_DOUBLE_EQ(1.0, static_cast<double>(b_true.get_float()));
+  ASSERT_DOUBLE_EQ(0.0, static_cast<double>(b_false.get_float()));
+  ASSERT_DOUBLE_EQ(0.0, static_cast<double>(b_null.get_float()));
+
+  // get_boolean()
+  ASSERT_TRUE(b_int.get_boolean());
+  ASSERT_FALSE(b_zero.get_boolean());
+  ASSERT_TRUE(b_float.get_boolean());
+  ASSERT_TRUE(b_exp.get_boolean());
+  ASSERT_TRUE(b_true.get_boolean());
+  ASSERT_FALSE(b_false.get_boolean());
+  ASSERT_FALSE(b_null.get_boolean());
+
+  // get_string()
+  ASSERT_STREQ("hello", b_str.get_string());
+  ASSERT_STREQ("true", b_true.get_string());
+  ASSERT_STREQ("false", b_false.get_string());
+  ASSERT_STREQ("null", b_null.get_string());
+  ASSERT_STREQ("42", b_int.get_string());
+  ASSERT_STREQ("3.5", b_float.get_string());
+
+  // get_numbers() / get_floats() on array vs scalar
+  TinyJSON::TJValueArray arr;
+  arr.add_number(10);
+  arr.add_number(20);
+  const TinyJSON::TJValue& b_arr = arr;
+  const auto nums = b_arr.get_numbers();
+  ASSERT_EQ(2u, nums.size());
+  ASSERT_EQ(10, nums[0]);
+  ASSERT_EQ(20, nums[1]);
+
+  const auto scalar_nums = b_int.get_numbers();
+  ASSERT_EQ(1u, scalar_nums.size());
+  ASSERT_EQ(42, scalar_nums[0]);
+}
+
+TEST(TestPerformanceP7, TypeTagStrictAndCopyMovePreservation)
+{
+  TinyJSON::parse_options strict_opts = {};
+  strict_opts.strict = true;
+  strict_opts.throw_exception = true;
+
+  TinyJSON::TJValueNumberInt orig_int(77LL, strict_opts);
+  TinyJSON::TJValueNumberInt copied_int(orig_int);
+  TinyJSON::TJValueNumberInt moved_int(std::move(copied_int));
+  TinyJSON::TJValue* cloned_int = moved_int.clone();
+
+  ASSERT_EQ(77, moved_int.get_number());
+  ASSERT_EQ(77, cloned_int->get_number());
+  ASSERT_THROW((void)cloned_int->get_boolean(), TinyJSON::TJParseException);
+  ASSERT_THROW((void)cloned_int->get_string(), TinyJSON::TJParseException);
+  delete cloned_int;
+
+  TinyJSON::TJValueString str("abc", strict_opts);
+  ASSERT_STREQ("abc", str.get_string());
+  ASSERT_THROW((void)str.get_number(), TinyJSON::TJParseException);
+  ASSERT_THROW((void)str.get_float(), TinyJSON::TJParseException);
+  ASSERT_THROW((void)str.get_boolean(), TinyJSON::TJParseException);
+}
+
+
 
