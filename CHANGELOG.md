@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shared `parse_options` across DOM nodes via `std::shared_ptr<const parse_options>` (with `nullptr` for default options) and removed the unused `_parse_options` member from `TJMember`, reducing per-node memory footprint by ~3x–4x and eliminating per-node `std::function` copies.
 - Optimised `dump()` / `internal_dump()`: replaced per-container heap-allocated indentation with zero-allocation depth-based indentation, formatted integers via a stack buffer, reduced float/exponent formatting to a single allocation, chunked string escaping with `memcpy`, pre-computed separator/quote lengths and initial buffer capacity, removed redundant tail `memset` in `resize_string`, and eliminated $O(N^2)$ `std::find`/lookahead scans during object and array dumping.
 - Eliminated all 22 `dynamic_cast` RTTI calls in `TJValue::get_*()` and `TJValueNumber::get_*()` by adding a compact 1-byte `ValueType` tag to `TJValue` and dispatching directly via `static_cast`.
+- Replaced `fast_power_of_10` and `get_number_of_digits` loops with $O(1)$ lookup table / threshold checks (and `fast_power_of_16` with a bit-shift), accelerated `string_length` and `copy_string` with `std::strlen`/`std::memchr`/`std::memcpy` when `TJ_USE_CHAR == 1`, and increased `TJList`'s lazy initial capacity from `1` to `8`.
 
 ## [0.2.11] - 2026-12-16
 

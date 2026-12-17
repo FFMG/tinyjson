@@ -534,5 +534,73 @@ TEST(TestPerformanceP7, TypeTagStrictAndCopyMovePreservation)
   ASSERT_THROW((void)str.get_boolean(), TinyJSON::TJParseException);
 }
 
+TEST(TestPerformanceP8, PowerOf10AndDigitCountBoundaries)
+{
+  // Exercise get_number_of_digits and fast_power_of_10 across every power-of-10 boundary (1..20 digits).
+  unsigned long long pow10 = 1ULL;
+  for (unsigned int digits = 1; digits <= 19; ++digits)
+  {
+    const unsigned long long low = pow10;
+    const unsigned long long high = (digits < 19) ? (pow10 * 10ULL - 1ULL) : std::numeric_limits<unsigned long long>::max();
+
+    const std::string low_str = std::to_string(low);
+    const std::string high_str = std::to_string(high);
+
+    TinyJSON::TJValueNumberFloat f_low(low, 1ULL, digits, false);
+    const std::string expected_low = low_str + "." + std::string(digits - 1, '0') + "1";
+    ASSERT_STREQ(expected_low.c_str(), f_low.dump(TinyJSON::formatting::minify));
+
+    TinyJSON::TJValueNumberInt i_high(high, false);
+    ASSERT_STREQ(high_str.c_str(), i_high.dump(TinyJSON::formatting::minify));
+
+    if (digits < 19)
+    {
+      pow10 *= 10ULL;
+    }
+  }
+
+  // Test 10^19 specifically (20-digit boundary) and exponent scaling via parse.
+  TinyJSON::TJValue* parsed = TinyJSON::TJ::parse("[1e0, 1e1, 1e9, 1e18, 1e19, 1.5e-5]");
+  ASSERT_NE(nullptr, parsed);
+  const auto* arr = dynamic_cast<const TinyJSON::TJValueArray*>(parsed);
+  ASSERT_NE(nullptr, arr);
+  ASSERT_EQ(6u, arr->get_number_of_items());
+  ASSERT_STREQ("1", arr->at(0)->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("10", arr->at(1)->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("1000000000", arr->at(2)->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("1000000000000000000", arr->at(3)->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("1e+19", arr->at(4)->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("0.000015", arr->at(5)->dump(TinyJSON::formatting::minify));
+  delete parsed;
+}
+
+TEST(TestPerformanceP8, ListInitialCapacityGrowthAndStringCopy)
+{
+  TinyJSON::TJValueArray arr;
+  for (int i = 0; i < 64; ++i)
+  {
+    arr.add_number(i);
+  }
+  ASSERT_EQ(64u, arr.get_number_of_items());
+  for (int i = 0; i < 64; ++i)
+  {
+    ASSERT_EQ(i, arr.at(i)->get_number());
+  }
+
+  arr.remove_at(0);
+  arr.remove_at(31);
+  ASSERT_EQ(62u, arr.get_number_of_items());
+  ASSERT_EQ(1, arr.at(0)->get_number());
+
+  // Exercise copy_string / string_length across empty, short, and long strings.
+  const std::string long_text(1024, 'x');
+  TinyJSON::TJValueString s1(long_text.c_str());
+  TinyJSON::TJValueString s2(s1);
+  TinyJSON::TJValueString s3("");
+  s3 = s2;
+  ASSERT_STREQ(long_text.c_str(), s3.raw_value());
+}
+
+
 
 

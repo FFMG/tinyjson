@@ -139,12 +139,16 @@ namespace TinyJSON
 {
   static int tjchar_strlen(const TJCHAR* str)
   {
+#if TJ_USE_CHAR == 1
+    return static_cast<int>(std::strlen(str));
+#else
     int len = 0;
     while (str[len] != TJ_NULL_TERMINATOR)
     {
       len++;
     }
     return len;
+#endif
   }
 
   /// <summary>
@@ -669,12 +673,15 @@ namespace TinyJSON
   /// Protected Array class.
   class TJList
   {
+  private:
+    static constexpr unsigned int TJ_LIST_INITIAL_CAPACITY = 8u;
+
   public:
     TJList()
       :
       _values(nullptr),
       _number_of_items(0),
-      _capacity(1)
+      _capacity(TJ_LIST_INITIAL_CAPACITY)
     {
     }
 
@@ -781,7 +788,7 @@ namespace TinyJSON
       TJValue** temp_values = new TJValue * [_capacity];
 
       // just move the data from one to the other as we wil take ownership of it.
-      memmove(temp_values, _values, _number_of_items * sizeof(TJValue*));
+      memcpy(temp_values, _values, _number_of_items * sizeof(TJValue*));
 
       // clean up the old value and point it to the temp value.
       delete[] _values;
@@ -1345,21 +1352,33 @@ namespace TinyJSON
     /// <returns></returns>
     static unsigned long long fast_power_of_10(unsigned int exponent)
     {
-      if (exponent == 0)
-      {
-        return 1;
-      }
+      static constexpr unsigned long long powers_of_10[20] = {
+        1ULL,
+        10ULL,
+        100ULL,
+        1000ULL,
+        10000ULL,
+        100000ULL,
+        1000000ULL,
+        10000000ULL,
+        100000000ULL,
+        1000000000ULL,
+        10000000000ULL,
+        100000000000ULL,
+        1000000000000ULL,
+        10000000000000ULL,
+        100000000000000ULL,
+        1000000000000000ULL,
+        10000000000000000ULL,
+        100000000000000000ULL,
+        1000000000000000000ULL,
+        10000000000000000000ULL
+      };
       if (exponent > static_cast<unsigned int>(TJ_MAX_NUMBER_OF_DIGGITS))
       {
         return std::numeric_limits<unsigned long long>::max();
       }
-
-      unsigned long long base = 10;
-      for (unsigned int i = 1; i < exponent; ++i)
-      {
-        base = fast_multiply_by_10(base);
-      }
-      return base;
+      return powers_of_10[exponent];
     }
 
     /// <summary>
@@ -1370,17 +1389,11 @@ namespace TinyJSON
     /// <returns></returns>
     static unsigned long long fast_power_of_16(unsigned int exponent)
     {
-      if (exponent == 0)
+      if (exponent >= 16u)
       {
-        return 1;
+        return 0ULL;
       }
-
-      unsigned long long base = 16;
-      for (unsigned int i = 1; i < exponent; ++i)
-      {
-        base = base << 4;
-      }
-      return base;
+      return 1ULL << (exponent << 2);
     }
 
     /// <summary>
@@ -1394,14 +1407,17 @@ namespace TinyJSON
       {
         return 0;
       }
-
-      for (auto i = 0;; ++i)
+#if TJ_USE_CHAR == 1
+      return static_cast<unsigned int>(std::strlen(source));
+#else
+      for (unsigned int i = 0;; ++i)
       {
         if (source[i] == TJ_NULL_TERMINATOR)
         {
           return i;
         }
       }
+#endif
     }
 
     /// <summary>
@@ -1641,6 +1657,17 @@ namespace TinyJSON
         }
         return;
       }
+#if TJ_USE_CHAR == 1
+      const void* nul = std::memchr(source, '\0', max_length);
+      const size_t copy_len = nul
+        ? static_cast<size_t>(static_cast<const char*>(nul) - source)
+        : static_cast<size_t>(max_length);
+      if (copy_len > 0)
+      {
+        std::memcpy(destination, source, copy_len);
+      }
+      destination[copy_len] = TJ_NULL_TERMINATOR;
+#else
       for (unsigned int i = 0;; ++i)
       {
         if (source[i] == TJ_NULL_TERMINATOR)
@@ -1661,6 +1688,7 @@ namespace TinyJSON
         }
         destination[i] = source[i];
       }
+#endif
     }
 
 
@@ -1811,21 +1839,45 @@ namespace TinyJSON
     {
       if (number == 0)
       {
-        return 0ull;
+        return 0u;
       }
-      if (number >= 10000000000000000000ull)
+      if (number < 10000ULL)
       {
-        // 10^19 is the largest power of 10 that fits in an unsigned long long
-        // so we cannot multiply by 10 again without wrapping around.
-        return 20;
+        if (number < 100ULL)
+        {
+          return number < 10ULL ? 1u : 2u;
+        }
+        return number < 1000ULL ? 3u : 4u;
       }
-      unsigned int digit = 0;
-      for (unsigned long long i = 0; i <= number; ++digit)
+      if (number < 100000000ULL)
       {
-        //  multiply by 10
-        i = i == 0 ? 10 : (i << 3) + (i << 1);
+        if (number < 1000000ULL)
+        {
+          return number < 100000ULL ? 5u : 6u;
+        }
+        return number < 10000000ULL ? 7u : 8u;
       }
-      return digit;
+      if (number < 1000000000000ULL)
+      {
+        if (number < 10000000000ULL)
+        {
+          return number < 1000000000ULL ? 9u : 10u;
+        }
+        return number < 100000000000ULL ? 11u : 12u;
+      }
+      if (number < 10000000000000000ULL)
+      {
+        if (number < 100000000000000ULL)
+        {
+          return number < 10000000000000ULL ? 13u : 14u;
+        }
+        return number < 1000000000000000ULL ? 15u : 16u;
+      }
+      if (number < 1000000000000000000ULL)
+      {
+        return number < 100000000000000000ULL ? 17u : 18u;
+      }
+      return number < 10000000000000000000ULL ? 19u : 20u;
     }
 
     /// <summary>

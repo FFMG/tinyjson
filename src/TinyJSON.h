@@ -58,6 +58,7 @@
 //           parse_options is now shared rather than copied ... 
 //           Optimised `dump()` / `internal_dump()`
 //           Eliminates RTTI overhead on every getter call.
+//           Replaced `fast_power_of_10` and `get_number_of_digits` to speed things up 
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 12;
