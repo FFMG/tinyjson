@@ -477,6 +477,7 @@ class TJDictionary;
   // A simple JSON value, the base of all items in a json
   class TJValue
   {
+    friend TJHelper;
     friend TJValueArray;
     friend TJValueObject;
   private:
