@@ -601,6 +601,292 @@ TEST(TestPerformanceP8, ListInitialCapacityGrowthAndStringCopy)
   ASSERT_STREQ(long_text.c_str(), s3.raw_value());
 }
 
+TEST(TestPerformanceP1, CaseInsensitiveLookupReturnsFirstInsertedOnLinearPath)
+{
+  TinyJSON::TJValueObject obj;
+  obj.set_number("alpha", 1);
+  obj.set_number("ALPHA", 2);
+  obj.set_number("Alpha", 3);
+  ASSERT_EQ(3u, obj.get_number_of_items());
+
+  // Small object (<= 8 keys) uses the linear scan, the first inserted key must win.
+  ASSERT_EQ(1, obj.get_number("aLpHa", false));
+
+  // Once the first one is removed, the next inserted key must win.
+  obj.pop("alpha");
+  ASSERT_EQ(2, obj.get_number("aLpHa", false));
+}
+
+TEST(TestPerformanceP1, CaseInsensitiveLookupReturnsFirstInsertedOnHashPath)
+{
+  TinyJSON::TJValueObject obj;
+  obj.set_number("alpha", 1);
+  obj.set_number("ALPHA", 2);
+  obj.set_number("Alpha", 3);
+  for (int i = 0; i < 12; ++i)
+  {
+    const std::string key = "pad_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+  ASSERT_EQ(15u, obj.get_number_of_items());
+
+  // This builds the lazy case-insensitive hash table, the first inserted key must win.
+  ASSERT_EQ(1, obj.get_number("aLpHa", false));
+
+  // Insert another colliding key after the case-insensitive table was built.
+  obj.set_number("alphA", 4);
+  ASSERT_EQ(1, obj.get_number("aLpHa", false));
+  ASSERT_EQ(4, obj.get_number("alphA", true));
+
+  // Pop invalidates the case-insensitive table, the rebuild must still honour insertion order.
+  obj.pop("alpha");
+  ASSERT_EQ(2, obj.get_number("aLpHa", false));
+  obj.pop("ALPHA");
+  ASSERT_EQ(3, obj.get_number("aLpHa", false));
+  obj.pop("Alpha");
+  ASSERT_EQ(4, obj.get_number("aLpHa", false));
+}
+
+TEST(TestPerformanceP1, HashThresholdBoundaryEightToNineAndBack)
+{
+  TinyJSON::TJValueObject obj;
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "Key_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+
+  // Exactly at the threshold: linear path for both case-sensitive and case-insensitive lookups.
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "Key_" + std::to_string(i);
+    const std::string upper_key = "KEY_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+    ASSERT_EQ(i, obj.get_number(upper_key.c_str(), false));
+  }
+
+  // The 9th key crosses the threshold and builds the case-sensitive hash table.
+  obj.set_number("Key_8", 8);
+  ASSERT_EQ(9u, obj.get_number_of_items());
+  for (int i = 0; i < 9; ++i)
+  {
+    const std::string key = "Key_" + std::to_string(i);
+    const std::string upper_key = "KEY_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+    ASSERT_EQ(i, obj.get_number(upper_key.c_str(), false));
+  }
+
+  // Drop back to the threshold, the hash table is kept and must still be exact.
+  obj.pop("Key_4");
+  ASSERT_EQ(8u, obj.get_number_of_items());
+  ASSERT_FALSE(obj.has_key("Key_4", true));
+  ASSERT_FALSE(obj.has_key("KEY_4", false));
+  for (int i = 0; i < 9; ++i)
+  {
+    if (i == 4)
+    {
+      continue;
+    }
+    const std::string key = "Key_" + std::to_string(i);
+    const std::string upper_key = "KEY_" + std::to_string(i);
+    ASSERT_EQ(i, obj.get_number(key.c_str(), true));
+    ASSERT_EQ(i, obj.get_number(upper_key.c_str(), false));
+  }
+  ASSERT_STREQ("Key_5", obj.at(4)->name());
+}
+
+TEST(TestPerformanceP1, ParseDuplicateKeysOnHashPath)
+{
+  const char* json = R"({"k0":0,"k1":1,"k2":2,"k3":3,"k4":4,"k5":5,"k6":6,"k7":7,"k8":8,"k9":9,"k5":55})";
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse(json);
+  ASSERT_NE(nullptr, root);
+  const auto* obj = dynamic_cast<const TinyJSON::TJValueObject*>(root);
+  ASSERT_NE(nullptr, obj);
+
+  // The last value wins, the count is unchanged and the original position is kept.
+  ASSERT_EQ(10u, obj->get_number_of_items());
+  ASSERT_EQ(55, obj->get_number("k5", true));
+  ASSERT_STREQ("k5", obj->at(5)->name());
+  ASSERT_STREQ("k9", obj->at(9)->name());
+  delete root;
+}
+
+TEST(TestPerformanceP2, ChildrenCreatedByParentShareParentOptions)
+{
+  TinyJSON::parse_options strict_opts = {};
+  strict_opts.strict = true;
+  strict_opts.throw_exception = true;
+
+  TinyJSON::TJValueObject strict_root(strict_opts);
+  strict_root.set_boolean("b", true);
+  strict_root.set_number("n", 1);
+  strict_root.set_string("s", "abc");
+
+  const auto* strict_boolean = strict_root.try_get_value("b");
+  ASSERT_NE(nullptr, strict_boolean);
+  ASSERT_THROW((void)strict_boolean->get_number(), TinyJSON::TJParseException);
+
+  const auto* strict_number = strict_root.try_get_value("n");
+  ASSERT_NE(nullptr, strict_number);
+  ASSERT_THROW((void)strict_number->get_string(), TinyJSON::TJParseException);
+
+  const auto* strict_string = strict_root.try_get_value("s");
+  ASSERT_NE(nullptr, strict_string);
+  ASSERT_THROW((void)strict_string->get_boolean(), TinyJSON::TJParseException);
+
+  // A parent created with default options gives non-strict children.
+  TinyJSON::TJValueObject relaxed_root;
+  relaxed_root.set_boolean("b", true);
+  const auto* relaxed_boolean = relaxed_root.try_get_value("b");
+  ASSERT_NE(nullptr, relaxed_boolean);
+  ASSERT_NO_THROW(ASSERT_EQ(1, relaxed_boolean->get_number()));
+}
+
+TEST(TestPerformanceP6, MinifySkipsTrailingCommentsWithoutTrailingComma)
+{
+  TinyJSON::TJValue* object_root = TinyJSON::TJ::parse5(R"({"a":1, "b":2 /*x*/})");
+  ASSERT_NE(nullptr, object_root);
+  ASSERT_STREQ("{\"a\":1,\"b\":2}", object_root->dump(TinyJSON::formatting::minify));
+  delete object_root;
+
+  TinyJSON::TJValue* array_root = TinyJSON::TJ::parse5("[1, 2 /*x*/]");
+  ASSERT_NE(nullptr, array_root);
+  ASSERT_STREQ("[1,2]", array_root->dump(TinyJSON::formatting::minify));
+  delete array_root;
+
+  // Only comments left after the first item, (several of them).
+  TinyJSON::TJValue* multiple_root = TinyJSON::TJ::parse5("[1 /*x*/ /*y*/]");
+  ASSERT_NE(nullptr, multiple_root);
+  ASSERT_STREQ("[1]", multiple_root->dump(TinyJSON::formatting::minify));
+  delete multiple_root;
+}
+
+TEST(TestPerformanceP6, IndentedKeepsTrailingCommentsWithSeparator)
+{
+  TinyJSON::TJValue* object_root = TinyJSON::TJ::parse5(R"({"a":1, "b":2 /*x*/})");
+  ASSERT_NE(nullptr, object_root);
+  ASSERT_STREQ(
+    "{\n"
+    "  \"a\": 1,\n"
+    "  \"b\": 2,\n"
+    "  /*x*/\n"
+    "}",
+    object_root->dump(TinyJSON::formatting::indented));
+  delete object_root;
+
+  TinyJSON::TJValue* array_root = TinyJSON::TJ::parse5("[1, 2 /*x*/]");
+  ASSERT_NE(nullptr, array_root);
+  ASSERT_STREQ(
+    "[\n"
+    "  1,\n"
+    "  2,\n"
+    "  /*x*/\n"
+    "]",
+    array_root->dump(TinyJSON::formatting::indented));
+  delete array_root;
+}
+
+TEST(TestPerformanceP6, DumpLoneCommentInMinifyIsEmpty)
+{
+  TinyJSON::TJValueComment comment("// x");
+  const char* minified = comment.dump(TinyJSON::formatting::minify);
+  ASSERT_NE(nullptr, minified);
+  ASSERT_STREQ("", minified);
+}
+
+TEST(TestPerformanceP6, DumpExponentWithMinimumIntExponent)
+{
+  TinyJSON::TJValueNumberExponent value(1ULL, 0ULL, 0u, std::numeric_limits<int>::min(), false);
+  ASSERT_STREQ("1e-2147483648", value.dump(TinyJSON::formatting::minify));
+
+  TinyJSON::TJValueNumberExponent max_value(1ULL, 0ULL, 0u, std::numeric_limits<int>::max(), true);
+  ASSERT_STREQ("-1e+2147483647", max_value.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestPerformanceP6, DumpEscapedStringAcrossBufferResize)
+{
+  // The initial dump buffer is 256 characters, put the escapes either side of that boundary.
+  const std::string padding(300, 'a');
+  const std::string raw = padding + "\"\\\n" + padding + "\t";
+  TinyJSON::TJValueString value(raw.c_str());
+
+  const std::string expected = "\"" + padding + "\\\"\\\\\\n" + padding + "\\t\"";
+  ASSERT_STREQ(expected.c_str(), value.dump(TinyJSON::formatting::minify));
+}
+
+static std::string make_nested_arrays_json(int depth)
+{
+  std::string json;
+  for (int i = 0; i < depth; ++i)
+  {
+    json += "[";
+  }
+  json += "1";
+  for (int i = 0; i < depth; ++i)
+  {
+    json += "]";
+  }
+  return json;
+}
+
+static std::string make_indent(const std::string& indent, int depth)
+{
+  std::string result;
+  for (int i = 0; i < depth; ++i)
+  {
+    result += indent;
+  }
+  return result;
+}
+
+static std::string make_expected_nested_arrays_dump(int current_depth, int total_depth, const std::string& indent)
+{
+  if (current_depth == total_depth)
+  {
+    return "1";
+  }
+  return "[\n"
+    + make_indent(indent, current_depth + 1)
+    + make_expected_nested_arrays_dump(current_depth + 1, total_depth, indent)
+    + "\n"
+    + make_indent(indent, current_depth)
+    + "]";
+}
+
+TEST(TestPerformanceP6, DumpDeepNestingWithMultiCharacterIndent)
+{
+  const int depth = 50;
+  const std::string indent = "    ";
+  const std::string json = make_nested_arrays_json(depth);
+
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse(json.c_str());
+  ASSERT_NE(nullptr, root);
+
+  const std::string expected = make_expected_nested_arrays_dump(0, depth, indent);
+  ASSERT_STREQ(expected.c_str(), root->dump(TinyJSON::formatting::indented, indent.c_str()));
+  ASSERT_STREQ(json.c_str(), root->dump(TinyJSON::formatting::minify));
+  delete root;
+}
+
+TEST(TestPerformanceP8, HexPowerOf16Boundaries)
+{
+  // 16 hex digits, the top digit is at power 15, (the largest supported by fast_power_of_16).
+  TinyJSON::TJValue* max_value = TinyJSON::TJ::parse5("0x7FFFFFFFFFFFFFFF");
+  ASSERT_NE(nullptr, max_value);
+  ASSERT_EQ(std::numeric_limits<long long>::max(), max_value->get_number());
+  delete max_value;
+
+  TinyJSON::TJValue* top_digit = TinyJSON::TJ::parse5("0x1000000000000000");
+  ASSERT_NE(nullptr, top_digit);
+  ASSERT_EQ(1152921504606846976LL, top_digit->get_number());
+  delete top_digit;
+
+  TinyJSON::TJValue* small_value = TinyJSON::TJ::parse5("0x10");
+  ASSERT_NE(nullptr, small_value);
+  ASSERT_EQ(16, small_value->get_number());
+  delete small_value;
+}
+
 
 
 

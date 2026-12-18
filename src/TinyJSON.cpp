@@ -151,6 +151,126 @@ namespace TinyJSON
 #endif
   }
 
+#if TJ_USE_CHAR != 1
+  /// <summary>
+  /// Widen a narrow, (ASCII), message so it can be given to the TJCHAR callback function.
+  /// The caller owns the returned string.
+  /// </summary>
+  /// <param name="message"></param>
+  /// <returns></returns>
+  static TJCHAR* widen_ascii_message(const char* message)
+  {
+    if (nullptr == message)
+    {
+      return nullptr;
+    }
+    const size_t length = std::strlen(message);
+    TJCHAR* widened_message = new TJCHAR[length + 1];
+    for (size_t i = 0; i < length; ++i)
+    {
+      widened_message[i] = static_cast<TJCHAR>(static_cast<unsigned char>(message[i]));
+    }
+    widened_message[length] = TJ_NULL_TERMINATOR;
+    return widened_message;
+  }
+
+  /// <summary>
+  /// Append a single code point to a UTF-8 buffer, the buffer must have at least 4 free bytes.
+  /// </summary>
+  static size_t append_utf8_code_point(unsigned long code_point, char* destination)
+  {
+    if (code_point <= 0x7F)
+    {
+      destination[0] = static_cast<char>(code_point);
+      return 1;
+    }
+    if (code_point <= 0x7FF)
+    {
+      destination[0] = static_cast<char>(0xC0 | (code_point >> 6));
+      destination[1] = static_cast<char>(0x80 | (code_point & 0x3F));
+      return 2;
+    }
+    if (code_point <= 0xFFFF)
+    {
+      destination[0] = static_cast<char>(0xE0 | (code_point >> 12));
+      destination[1] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
+      destination[2] = static_cast<char>(0x80 | (code_point & 0x3F));
+      return 3;
+    }
+    destination[0] = static_cast<char>(0xF0 | (code_point >> 18));
+    destination[1] = static_cast<char>(0x80 | ((code_point >> 12) & 0x3F));
+    destination[2] = static_cast<char>(0x80 | ((code_point >> 6) & 0x3F));
+    destination[3] = static_cast<char>(0x80 | (code_point & 0x3F));
+    return 4;
+  }
+#endif
+
+  /// <summary>
+  /// A narrow, (UTF-8), version of a TJCHAR path so it can be given to the C/C++ file functions.
+  /// When TJCHAR is char the original path is used as is, without any copy.
+  /// </summary>
+  struct narrow_path
+  {
+  public:
+    explicit narrow_path(const TJCHAR* path) :
+      _path(nullptr),
+      _owned_path(nullptr)
+    {
+#if TJ_USE_CHAR == 1
+      _path = path;
+#else
+      if (nullptr == path)
+      {
+        return;
+      }
+      const int path_length = tjchar_strlen(path);
+      // a single code unit never needs more than 4 UTF-8 bytes.
+      _owned_path = new char[static_cast<size_t>(path_length) * 4 + 1];
+      size_t position = 0;
+      for (int i = 0; i < path_length; ++i)
+      {
+#if TJ_USE_CHAR == 8
+        _owned_path[position++] = static_cast<char>(path[i]);
+#else
+        unsigned long code_point = static_cast<unsigned long>(path[i]);
+#if TJ_USE_CHAR == 16
+        // combine a surrogate pair into a single code point.
+        if (code_point >= 0xD800 && code_point <= 0xDBFF && i + 1 < path_length)
+        {
+          const unsigned long low_surrogate = static_cast<unsigned long>(path[i + 1]);
+          if (low_surrogate >= 0xDC00 && low_surrogate <= 0xDFFF)
+          {
+            code_point = 0x10000 + ((code_point - 0xD800) << 10) + (low_surrogate - 0xDC00);
+            ++i;
+          }
+        }
+#endif
+        position += append_utf8_code_point(code_point, _owned_path + position);
+#endif
+      }
+      _owned_path[position] = '\0';
+      _path = _owned_path;
+#endif
+    }
+
+    ~narrow_path()
+    {
+      delete[] _owned_path;
+    }
+
+    narrow_path(const narrow_path&) = delete;
+    narrow_path& operator=(const narrow_path&) = delete;
+
+    const char* path() const noexcept
+    {
+      return _path;
+    }
+
+  private:
+    const char* _path;
+    char* _owned_path;
+  };
+
   /// <summary>
   /// A 1-based line and column position in a source, -1 if unknown.
   /// </summary>
@@ -4671,13 +4791,6 @@ namespace TinyJSON
   {
   }
 
-  TJValue::TJValue(const shared_parse_options& options) noexcept :
-    _parse_options(options),
-    _value_type(ValueType::unknown),
-    _last_dump(nullptr)
-  {
-  }
-
   TJValue::TJValue(ValueType type) noexcept :
     _parse_options(nullptr),
     _value_type(type),
@@ -7040,24 +7153,6 @@ namespace TinyJSON
 
   TJValueNumber::TJValueNumber(ValueType type, const bool is_negative, const shared_parse_options & options) noexcept :
     TJValue(type, options),
-    _is_negative(is_negative)
-  {
-  }
-
-  TJValueNumber::TJValueNumber(const bool is_negative) noexcept :
-    TJValue(),
-    _is_negative(is_negative)
-  {
-  }
-
-  TJValueNumber::TJValueNumber(const bool is_negative, const parse_options & options) :
-    TJValue(options),
-    _is_negative(is_negative)
-  {
-  }
-
-  TJValueNumber::TJValueNumber(const bool is_negative, const shared_parse_options & options) noexcept :
-    TJValue(options),
     _is_negative(is_negative)
   {
   }
