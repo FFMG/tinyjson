@@ -1617,7 +1617,7 @@ class TJDictionary;
 
     void add(const TJValue* value);
     void add_boolean(bool value);
-    void add_string(const char* value);
+    void add_string(const TJCHAR* value);
 
     /// <summary>
     /// Remove an item from the array at a certain location.

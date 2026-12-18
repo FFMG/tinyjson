@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Eliminated all 22 `dynamic_cast` RTTI calls in `TJValue::get_*()` and `TJValueNumber::get_*()` by adding a compact 1-byte `ValueType` tag to `TJValue` and dispatching directly via `static_cast`.
 - Replaced `fast_power_of_10` and `get_number_of_digits` loops with $O(1)$ lookup table / threshold checks (and `fast_power_of_16` with a bit-shift), accelerated `string_length` and `copy_string` with `std::strlen`/`std::memchr`/`std::memcpy` when `TJ_USE_CHAR == 1`, and increased `TJList`'s lazy initial capacity from `1` to `8`.
 
+### Fixed
+- `TJ_USE_CHAR` 8, 16 and 32 (`char8_t`, `char16_t`, `char32_t`) builds did not compile: `set_string` and `add_string` now take `const TJCHAR*`, parse error messages are widened before being given to the `callback_function`, and `parse_file` / `write_file` convert the path to UTF-8 instead of casting it to `const char*`. `parse_file` now reads the file as raw `TJCHAR` code units, (the same way `write_file` writes them), and the directory check is no longer `char` only.
+- Replaced `strcpy` / `fopen` with `memcpy` / `fopen_s` (MSVC) to remove the CRT deprecation warnings.
+
+### Added
+- Wide character tests (`tests/testtinyjsonwidechar.cpp`, `TinyJSONWideTests`) and a `Wide Character Tests` GitHub workflow building `TJ_USE_CHAR` 8, 16 and 32 with g++ and 16 with MSVC.
+
 ## [0.2.11] - 2026-12-16
 
 ### Changed

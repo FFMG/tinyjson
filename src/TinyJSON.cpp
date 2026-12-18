@@ -173,7 +173,9 @@ namespace TinyJSON
     widened_message[length] = TJ_NULL_TERMINATOR;
     return widened_message;
   }
+#endif
 
+#if TJ_USE_CHAR == 16 || TJ_USE_CHAR == 32
   /// <summary>
   /// Append a single code point to a UTF-8 buffer, the buffer must have at least 4 free bytes.
   /// </summary>
@@ -506,7 +508,7 @@ namespace TinyJSON
       {
         auto length = strlen(parse_exception_message);
         _exception_message = new char[length + 1];
-        std::strcpy(_exception_message, parse_exception_message);
+        std::memcpy(_exception_message, parse_exception_message, length + 1);
       }
       const auto position_in_source = calculate_source_position(_source_begin, position);
       _line = position_in_source._line;
@@ -531,7 +533,13 @@ namespace TinyJSON
       {
         return;
       }
+#if TJ_USE_CHAR == 1
       _options.callback_function(parse_options::message_type::fatal, _exception_message, _line, _column);
+#else
+      TJCHAR* widened_message = widen_ascii_message(_exception_message);
+      _options.callback_function(parse_options::message_type::fatal, widened_message, _line, _column);
+      delete[] widened_message;
+#endif
       if (!_options.throw_exception)
       {
         return;
@@ -619,7 +627,7 @@ namespace TinyJSON
       {
         auto length = strlen(write_exception_message);
         _exception_message = new char[length + 1];
-        std::strcpy(_exception_message, write_exception_message);
+        std::memcpy(_exception_message, write_exception_message, length + 1);
       }
     }
 
@@ -722,7 +730,7 @@ namespace TinyJSON
     {
       auto length = strlen(message);
       _message = new char[length + 1];
-      std::strcpy(_message, message);
+      std::memcpy(_message, message, length + 1);
     }
   }
 
@@ -775,7 +783,7 @@ namespace TinyJSON
     {
       auto length = strlen(message);
       _message = new char[length + 1];
-      std::strcpy(_message, message);
+      std::memcpy(_message, message, length + 1);
     }
   }
 
@@ -2411,7 +2419,7 @@ namespace TinyJSON
     {
       if (parse_result.options().specification != parse_options::json5_1_0_0)
       {
-        parse_result.assign_exception_message(p, TJCHARPREFIX("Comments are only allowed in json5_1_0_0 specification."));
+        parse_result.assign_exception_message(p, "Comments are only allowed in json5_1_0_0 specification.");
         return nullptr;
       }
 
@@ -4283,21 +4291,22 @@ namespace TinyJSON
       return nullptr;
     }
 
-#if TJ_USE_CHAR == 1
+    // the file functions only take narrow paths, so wide paths are converted to UTF-8.
+    const narrow_path native_file_path(file_path);
+
 #if defined(_WIN32)
     struct _stat path_stat;
-    if (_stat(file_path, &path_stat) == 0 && (path_stat.st_mode & _S_IFDIR) != 0)
+    if (_stat(native_file_path.path(), &path_stat) == 0 && (path_stat.st_mode & _S_IFDIR) != 0)
 #else
     struct stat path_stat;
-    if (stat(file_path, &path_stat) == 0 && S_ISDIR(path_stat.st_mode))
+    if (stat(native_file_path.path(), &path_stat) == 0 && S_ISDIR(path_stat.st_mode))
 #endif
     {
       report_file_open_error(file_path, EISDIR, parse_options);
       return nullptr;
     }
-#endif
 
-    std::ifstream file(file_path, std::ios::binary | std::ios::ate);
+    std::ifstream file(native_file_path.path(), std::ios::binary | std::ios::ate);
     if (!file.is_open())
     {
       // ERROR: Could not open the file
@@ -4308,15 +4317,17 @@ namespace TinyJSON
     std::streamsize file_size = file.tellg();
     file.seekg(0, std::ios::beg);
 
-    TJCHAR* buffer = new TJCHAR[static_cast<size_t>(file_size) + 1];
-    if (!file.read(buffer, file_size))
+    // the file contains raw TJCHAR code units, (the same way write_file() saves them).
+    const size_t number_of_characters = static_cast<size_t>(file_size) / sizeof(TJCHAR);
+    TJCHAR* buffer = new TJCHAR[number_of_characters + 1];
+    if (!file.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(number_of_characters * sizeof(TJCHAR))))
     {
       delete[] buffer;
       ParseResult parse_result(parse_options);
       parse_result.assign_exception_message_and_throw("There was an error trying to read the file!");
       return nullptr;
     }
-    buffer[file_size] = TJ_NULL_TERMINATOR;
+    buffer[number_of_characters] = TJ_NULL_TERMINATOR;
 
     // we can explicitly close the file to free the resources.
     file.close();
@@ -4488,7 +4499,7 @@ namespace TinyJSON
 
     if (value_found != nullptr && value_found->is_comment())
     {
-      parse_result.assign_exception_message(source, TJCHARPREFIX("A JSON text cannot contain only a comment."));
+      parse_result.assign_exception_message(source, "A JSON text cannot contain only a comment.");
       delete value_found;
       value_found = nullptr;
 
@@ -4549,7 +4560,17 @@ namespace TinyJSON
     tmp_file_path[file_path_length + journal_length] = TJ_NULL_TERMINATOR;
 
     //  try and open the temporary file using C-style FILE* for direct OS sync access
-    FILE* outFile = std::fopen((const char*)tmp_file_path, "wb");
+    const narrow_path native_tmp_file_path(tmp_file_path);
+    const narrow_path native_file_path(file_path);
+#if defined(_MSC_VER)
+    FILE* outFile = nullptr;
+    if (fopen_s(&outFile, native_tmp_file_path.path(), "wb") != 0)
+    {
+      outFile = nullptr;
+    }
+#else
+    FILE* outFile = std::fopen(native_tmp_file_path.path(), "wb");
+#endif
     if (!outFile)
     {
       delete[] tmp_file_path;
@@ -4559,7 +4580,7 @@ namespace TinyJSON
 
     if (write_result.options().byte_order_mark == write_options::utf8)
     {
-      char utf8_marker[3]{ TJ_UTF8_BOM0, TJ_UTF8_BOM1, TJ_UTF8_BOM2 };
+      const char utf8_marker[3]{ static_cast<char>(0xEF), static_cast<char>(0xBB), static_cast<char>(0xBF) };
       if (std::fwrite(utf8_marker, 1, 3, outFile) != 3)
       {
         std::fclose(outFile);
@@ -4617,8 +4638,8 @@ namespace TinyJSON
     }
 
     // Atomic replace
-    std::remove((const char*)file_path);
-    if (std::rename((const char*)tmp_file_path, (const char*)file_path) != 0)
+    std::remove(native_file_path.path());
+    if (std::rename(native_tmp_file_path.path(), native_file_path.path()) != 0)
     {
       delete[] tmp_file_path;
       write_result.assign_exception_message_and_throw("Unable to atomically rename the temporary file to the target file path.");
@@ -5848,7 +5869,7 @@ namespace TinyJSON
   /// <param name="key"></param>
   /// <param name="value"></param>
   /// <returns></returns>
-  void TJValueObject::set_string(const TJCHAR* key, const char* value)
+  void TJValueObject::set_string(const TJCHAR* key, const TJCHAR* value)
   {
     if (nullptr == _members)
     {
@@ -6948,7 +6969,7 @@ namespace TinyJSON
     const TJCHAR* dumped_value = value.dump(formatting::minify);
     if (nullptr == dumped_value)
     {
-      std::strcpy(value_text, "<unknown>");
+      std::memcpy(value_text, "<unknown>", sizeof("<unknown>"));
     }
     else
     {
@@ -6968,7 +6989,7 @@ namespace TinyJSON
       }
       if (dumped_value[value_length] != TJ_NULL_TERMINATOR)
       {
-        std::strcpy(value_text + value_length, ellipsis);
+        std::memcpy(value_text + value_length, ellipsis, 4);
       }
     }
 
@@ -7099,7 +7120,7 @@ namespace TinyJSON
     add_move(objectBoolean);
   }
 
-  void TJValueArray::add_string(const char* value)
+  void TJValueArray::add_string(const TJCHAR* value)
   {
     auto* objectString = new TJValueString(value, _parse_options);
     add_move(objectString);

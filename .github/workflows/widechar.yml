@@ -1,0 +1,67 @@
+name: Wide Character Tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  wide-linux:
+    name: TJ_USE_CHAR=${{ matrix.char-width }} (Ubuntu, g++)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        char-width: [ 8, 16, 32 ]
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: build TinyJSON and the wide tests with warnings as errors
+      run: |
+        g++ -std=c++20 -Wall -Wextra -Werror -O3 -DTJ_USE_CHAR=${{ matrix.char-width }} \
+          -Iexternal/googletest/googletest/include \
+          -c src/TinyJSON.cpp -o tinyjson.o
+        g++ -std=c++20 -Wall -Wextra -Werror -O3 -DTJ_USE_CHAR=${{ matrix.char-width }} \
+          -Iexternal/googletest/googletest/include \
+          -c tests/testtinyjsonwidechar.cpp -o testtinyjsonwidechar.o
+
+    - name: build googletest
+      run: |
+        g++ -std=c++20 -O3 \
+          -Iexternal/googletest/googletest/include \
+          -Iexternal/googletest/googletest \
+          -c external/googletest/googletest/src/gtest-all.cc -o gtest-all.o
+        g++ -std=c++20 -O3 \
+          -Iexternal/googletest/googletest/include \
+          -c external/googletest/googletest/src/gtest_main.cc -o gtest_main.o
+
+    - name: link
+      run: g++ tinyjson.o testtinyjsonwidechar.o gtest-all.o gtest_main.o -pthread -o testtinyjsonwide
+
+    - name: run tests
+      run: ./testtinyjsonwide
+
+  wide-windows:
+    name: TJ_USE_CHAR=16 (Windows, MSVC)
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: configure
+      run: cmake -S . -B build
+
+    - name: build
+      run: cmake --build build --config Debug --target TinyJSONWideTests
+
+    - name: run tests
+      run: ctest --test-dir build -C Debug -R "^Wide16\." --output-on-failure
