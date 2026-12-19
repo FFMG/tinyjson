@@ -54,6 +54,7 @@ set( Sources
   "testjson5objects.cpp"
   "testjson5misc.cpp"
   "testjson5newlines.cpp"
+  "testtinyjsonperformance.cpp"
 )
 add_executable(
   ${Project}
@@ -64,3 +65,23 @@ target_link_libraries(${Project} PUBLIC gtest_main TinyJSON)
 
 # Finds all the Google tests associated with the executable
 gtest_discover_tests(${Project})
+
+# The wide character tests, (TJ_USE_CHAR != 1).
+# TJ_USE_CHAR changes the signature of every class so they need their own executable
+# with their own copy of TinyJSON.cpp, they cannot be linked with the char build.
+# char16_t is built here, the CI builds char8_t, char16_t and char32_t.
+set(WideProject TinyJSONWideTests)
+add_executable(
+  ${WideProject}
+  "testtinyjsonwidechar.cpp"
+  "../src/TinyJSON.h"
+  "../src/TinyJSON.cpp"
+)
+target_compile_definitions(${WideProject} PRIVATE TJ_USE_CHAR=16)
+if(MSVC)
+  target_compile_options(${WideProject} PRIVATE /W4 /WX)
+else()
+  target_compile_options(${WideProject} PRIVATE -Wall -Wextra -Werror)
+endif()
+target_link_libraries(${WideProject} PUBLIC gtest_main)
+gtest_discover_tests(${WideProject} TEST_PREFIX "Wide16.")

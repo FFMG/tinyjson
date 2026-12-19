@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.12] - 2026-12-16
+
+### Changed
+- Replaced `TJDictionary`'s sorted-array `memmove` indices ($O(N^2)$ insertion) with an $O(1)$ open-addressing FNV-1a hash table while preserving insertion order, with a small-object linear fast path ($\le 8$ keys), a lazily built case-insensitive hash index, `std::strcmp` for `char` keys, and an inline ASCII `fast_tolower` helper.
+- Shared `parse_options` across DOM nodes via `std::shared_ptr<const parse_options>` (one shared copy per parse, `nullptr` for programmatically created values using default options) and removed the unused `_parse_options` member from `TJMember`, reducing per-node memory footprint by ~3x–4x and eliminating per-node `std::function` copies.
+- Optimised `dump()` / `internal_dump()`: replaced per-container heap-allocated indentation with zero-allocation depth-based indentation, formatted integers via a stack buffer, reduced float/exponent formatting to a single allocation, chunked string escaping with `memcpy`, pre-computed separator/quote lengths and initial buffer capacity, removed redundant tail `memset` in `resize_string`, and eliminated $O(N^2)$ `std::find`/lookahead scans during object and array dumping.
+- Eliminated all 22 `dynamic_cast` RTTI calls in `TJValue::get_*()` and `TJValueNumber::get_*()` by adding a compact 1-byte `ValueType` tag to `TJValue` and dispatching directly via `static_cast`.
+- Replaced `fast_power_of_10` and `get_number_of_digits` loops with $O(1)$ lookup table / threshold checks (and `fast_power_of_16` with a bit-shift), accelerated `string_length` and `copy_string` with `std::strlen`/`std::memchr`/`std::memcpy` when `TJ_USE_CHAR == 1`, and increased `TJList`'s lazy initial capacity from `1` to `8`.
+
+### Fixed
+- `TJ_USE_CHAR` 8, 16 and 32 (`char8_t`, `char16_t`, `char32_t`) builds did not compile: `set_string` and `add_string` now take `const TJCHAR*`, parse error messages are widened before being given to the `callback_function`, and `parse_file` / `write_file` convert the path to UTF-8 instead of casting it to `const char*`. `parse_file` now reads the file as raw `TJCHAR` code units, (the same way `write_file` writes them), and the directory check is no longer `char` only.
+- Replaced `strcpy` / `fopen` with `memcpy` / `fopen_s` (MSVC) to remove the CRT deprecation warnings.
+
+### Added
+- Wide character tests (`tests/testtinyjsonwidechar.cpp`, `TinyJSONWideTests`) and a `Wide Character Tests` GitHub workflow building `TJ_USE_CHAR` 8, 16 and 32 with g++ and 16 with MSVC.
+
 ## [0.2.11] - 2026-12-16
 
 ### Changed
