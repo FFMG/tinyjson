@@ -10,6 +10,9 @@ CLAUDE.md
 /.vs
 /.vscode
 
+# Python
+__pycache__/
+
 # Build directories
 /out
 /build

@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Benchmarks against nlohmann/json, RapidJSON, simdjson and yyjson, and between the versions of TinyJSON, see [BENCHMARKS.md](BENCHMARKS.md). They are a separate project in `benchmarks/` and are not needed to build TinyJSON.
+
 ## [0.2.12] - 2026-12-16
 
 ### Changed

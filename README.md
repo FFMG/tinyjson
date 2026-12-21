@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/FFMG/TinyJSON/actions/workflows/c-cpp.yml/badge.svg)](https://github.com/FFMG/TinyJSON/actions/workflows/c-cpp.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.2.11-blue.svg)](src/TinyJSON.h)
+[![Version](https://img.shields.io/badge/version-0.2.12-blue.svg)](src/TinyJSON.h)
 
 A lightweight and lightning-fast C++ JSON & JSON5 parser designed for high performance and minimal footprint.
 
 * Zero-dependency: Easy to integrate into any C++ project.
 * Atomic file saving: Guarantees data integrity by using a temporary file before overwriting.
 * Minimal memory overhead: Ideal for resource-constrained environments.
-* High-performance parsing: Benchmarked for speed against other leading parsers.
+* Benchmarked: See how it [compares with other parsers](BENCHMARKS.md), including where it is slower.
 * Simple API: Intuitive and easy to use.
 
 ## Contents
@@ -833,7 +833,7 @@ The whole number ranges are +9223372036854775807 and -9223372036854775806
 * [x] Make sure that all the code follow our own coding standards.
 * [] Update comments
 * [x] Finish documentation how to use the code.
-* [] Run/Create some benchmark tests, make sure they are up to date.
+* [x] Run/Create some [benchmark tests](BENCHMARKS.md), make sure they are up to date.
 * [x] Arrays
 * [x] Objects
 * [x] Values

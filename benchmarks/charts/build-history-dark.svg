@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="280" viewBox="0 0 880 280" role="img" aria-label="TinyJSON versions, build: records/s, higher is faster" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="880" height="280" rx="8" fill="#191919"/>
+<text x="24.0" y="34.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">TinyJSON versions, build: records/s, higher is faster</text>
+<text x="24.0" y="56.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Create a list of records in code, then free it. Each record has 5 properties and a nested array.</text>
+<text x="24.0" y="94.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">10 records</text>
+<line x1="24" y1="208" x2="285" y2="208" stroke="#474747"/>
+<text x="48.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="101.2" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="154.5" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="207.8" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="261.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<line x1="48.0" y1="155.1" x2="101.2" y2="155.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="101.2" y1="155.7" x2="154.5" y2="156.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="154.5" y1="156.0" x2="207.8" y2="155.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="207.8" y1="155.0" x2="261.0" y2="128.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="48.0" cy="155.1" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="101.2" cy="155.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="154.5" cy="156.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="207.8" cy="155.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="261.0" cy="128.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="48.0" y="146.1" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">291K</text>
+<text x="261.0" y="119.0" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">440K</text>
+<text x="309.0" y="94.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">1,000 records</text>
+<line x1="309" y1="208" x2="570" y2="208" stroke="#474747"/>
+<text x="333.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="386.2" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="439.5" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="492.8" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="546.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<line x1="333.0" y1="155.9" x2="386.2" y2="155.8" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="386.2" y1="155.8" x2="439.5" y2="156.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="439.5" y1="156.0" x2="492.8" y2="155.4" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="492.8" y1="155.4" x2="546.0" y2="128.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="333.0" cy="155.9" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="386.2" cy="155.8" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="439.5" cy="156.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="492.8" cy="155.4" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="546.0" cy="128.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="333.0" y="146.9" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">278K</text>
+<text x="546.0" y="119.0" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">426K</text>
+<text x="24.0" y="266.0" fill="#9c9c9c" font-size="11" text-anchor="start" font-weight="400">All the axes start at zero. Each panel has its own scale.</text>
+</svg>
