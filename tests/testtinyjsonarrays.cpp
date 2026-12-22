@@ -680,3 +680,114 @@ TEST(TJValueArray, GetNumbersErrorDoesNotThrowWhenExceptionsAreDisabled)
   EXPECT_EQ(3, numbers[1]);
   delete json;
 }
+
+TEST(TJValueArray, AddMovedArrayIsNotCopied)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string("a");
+  tags.add_string("b");
+  const auto* first_tag = tags.at(0);
+
+  TinyJSON::TJValueArray root;
+  root.add(std::move(tags));
+  ASSERT_EQ(1u, root.get_number_of_items());
+  ASSERT_TRUE(root.at(0)->is_array());
+  const auto* moved = static_cast<const TinyJSON::TJValueArray*>(root.at(0));
+  ASSERT_EQ(2u, moved->get_number_of_items());
+  ASSERT_EQ(first_tag, moved->at(0));
+  ASSERT_STREQ("[[\"a\",\"b\"]]", root.dump(TinyJSON::formatting::minify));
+
+  ASSERT_EQ(0u, tags.get_number_of_items());
+  ASSERT_EQ(nullptr, tags.at(0));
+  ASSERT_STREQ("[]", tags.dump(TinyJSON::formatting::minify));
+  tags.add_string("c");
+  ASSERT_STREQ("[\"c\"]", tags.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("[[\"a\",\"b\"]]", root.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TJValueArray, AddMovedObjectIsNotCopied)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string("x");
+  TinyJSON::TJValueObject record;
+  record.set_number("id", 1);
+  record.set("tags", std::move(tags));
+  const auto* id = record.at(0);
+
+  TinyJSON::TJValueArray root;
+  root.add(std::move(record));
+  root.add(std::move(record));
+  ASSERT_EQ(2u, root.get_number_of_items());
+  const auto* moved = static_cast<const TinyJSON::TJValueObject*>(root.at(0));
+  ASSERT_EQ(id, moved->at(0));
+  ASSERT_STREQ("[{\"id\":1,\"tags\":[\"x\"]},{}]", root.dump(TinyJSON::formatting::minify));
+  ASSERT_EQ(0u, record.get_number_of_items());
+}
+
+TEST(TJValueArray, AddMovedValuesOfEveryType)
+{
+  TinyJSON::TJValueArray root;
+  TinyJSON::TJValueString text("hello");
+  root.add(std::move(text));
+  root.add(TinyJSON::TJValueBoolean(true));
+  root.add(TinyJSON::TJValueNull());
+  root.add(TinyJSON::TJValueNumberInt(42));
+  root.add(TinyJSON::TJValueNumberFloat(12.5L));
+  std::unique_ptr<TinyJSON::TJValue> exponent(TinyJSON::TJ::parse("1.5e+20"));
+  ASSERT_NE(nullptr, exponent);
+  root.add(std::move(*exponent));
+  ASSERT_STREQ("[\"hello\",true,null,42,12.5,1.5e+20]", root.dump(TinyJSON::formatting::minify));
+  ASSERT_EQ(6u, root.get_number_of_items());
+
+  ASSERT_STREQ("\"\"", text.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TJValueArray, AddMovedCommentIsNotAnItem)
+{
+  TinyJSON::TJValueArray root;
+  root.add_number(1);
+  root.add(TinyJSON::TJValueComment("/*a*/"));
+  root.add_number(2);
+  ASSERT_EQ(2u, root.get_number_of_items());
+  ASSERT_EQ(3u, root.get_number_of_elements());
+  ASSERT_EQ(2, root.at(1)->get_number());
+}
+
+TEST(TJValueArray, AddMovedValueKeepsTheCopyVersion)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string("a");
+  TinyJSON::TJValueArray root;
+  root.add(&tags);
+  ASSERT_EQ(1u, tags.get_number_of_items());
+  ASSERT_NE(tags.at(0), static_cast<const TinyJSON::TJValueArray*>(root.at(0))->at(0));
+  ASSERT_STREQ("[[\"a\"]]", root.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TJValueArray, AddMovedSelfWrapsPreviousContents)
+{
+  TinyJSON::TJValueArray root;
+  root.add_number(1);
+  root.add_number(2);
+  root.add(std::move(root));
+  ASSERT_EQ(1u, root.get_number_of_items());
+  ASSERT_STREQ("[[1,2]]", root.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TJValueArray, AddMovedArrayWithCommentsPreservesIndexedAccess)
+{
+  TinyJSON::TJValueArray inner;
+  inner.add(TinyJSON::TJValueComment("/*a*/"));
+  inner.add_number(10);
+  inner.add(TinyJSON::TJValueComment("/*b*/"));
+  inner.add_number(20);
+  ASSERT_EQ(20, inner.at(1)->get_number());
+
+  TinyJSON::TJValueArray root;
+  root.add(std::move(inner));
+  ASSERT_EQ(0u, inner.get_number_of_items());
+  const auto* moved = static_cast<const TinyJSON::TJValueArray*>(root.at(0));
+  ASSERT_EQ(2u, moved->get_number_of_items());
+  ASSERT_EQ(10, moved->at(0)->get_number());
+  ASSERT_EQ(20, moved->at(1)->get_number());
+}
