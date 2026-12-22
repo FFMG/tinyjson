@@ -294,8 +294,7 @@ def create_page(results, libraries, versions):
     "- **nlohmann/json** sorts the keys, and checks that the text is valid UTF-8 when writing.",
     "- **TinyJSON** also keeps an index of the keys, which makes reading slower and lookups in big objects faster. "
     "RapidJSON, simdjson and yyjson look at the keys one by one.",
-    "- **TinyJSON** copies nested values when building, and `for` loops and `at()` search from the start of the array "
-    "for each item, so visiting a long array is slow.\n",
+    "- **TinyJSON** copies nested values when building.\n",
     "The files: " + ", ".join(f"{title} is {description}" for title, description in DATASETS.values()) + ".\n",
     "### Results that are not correct\n",
     failures_text(versions + libraries[1:]),

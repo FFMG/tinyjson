@@ -2,107 +2,107 @@
 <rect width="880" height="632" rx="8" fill="#191919"/>
 <text x="24.0" y="34.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">Write, indented: MB/s, longer is faster</text>
 <text x="24.0" y="56.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Write a document as text, indented by 2 spaces.</text>
-<text x="24.0" y="96.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Small, 220 bytes</text>
+<text x="24.0" y="96.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Small, 229 bytes</text>
 <text x="120.0" y="122.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M128.0 110.0h67.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
-<text x="205.9" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">490</text>
+<path d="M128.0 110.0h68.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
+<text x="206.1" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">505</text>
 <text x="120.0" y="146.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
-<path d="M128.0 134.0h27.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="165.9" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">218</text>
+<path d="M128.0 134.0h27.7a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="165.7" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">223</text>
 <text x="120.0" y="170.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
-<path d="M128.0 158.0h48.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="186.8" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">360</text>
+<path d="M128.0 158.0h48.3a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="186.3" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">367</text>
 <text x="120.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
-<path d="M128.0 182.0h82.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="220.0" y="194.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">587</text>
+<path d="M128.0 182.0h83.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="221.1" y="194.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">610</text>
 <text x="120.0" y="218.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M128.0 206.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="372.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,623</text>
+<text x="372.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,668</text>
 <line x1="128" y1="106" x2="128" y2="228" stroke="#474747"/>
 <text x="452.0" y="96.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Medium, 8 KB</text>
 <text x="548.0" y="122.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M556.0 110.0h49.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
-<text x="615.8" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">338</text>
+<path d="M556.0 110.0h48.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
+<text x="614.1" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">324</text>
 <text x="548.0" y="146.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
-<path d="M556.0 134.0h33.2a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="599.2" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">234</text>
+<path d="M556.0 134.0h32.5a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="598.5" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">227</text>
 <text x="548.0" y="170.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
-<path d="M556.0 158.0h59.7a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="625.7" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">400</text>
+<path d="M556.0 158.0h59.5a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="625.5" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">395</text>
 <text x="548.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
-<path d="M556.0 182.0h109.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="675.4" y="194.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">712</text>
+<path d="M556.0 182.0h109.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="675.9" y="194.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">709</text>
 <text x="548.0" y="218.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M556.0 206.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="800.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,494</text>
+<text x="800.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,481</text>
 <line x1="556" y1="106" x2="556" y2="228" stroke="#474747"/>
 <text x="24.0" y="272.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Twitter, 632 KB</text>
 <text x="120.0" y="298.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M128.0 286.0h38.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
-<text x="176.4" y="298.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">583</text>
+<path d="M128.0 286.0h40.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
+<text x="178.1" y="298.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">536</text>
 <text x="120.0" y="322.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
-<path d="M128.0 310.0h20.7a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="158.7" y="322.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">340</text>
+<path d="M128.0 310.0h24.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="162.4" y="322.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">345</text>
 <text x="120.0" y="346.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
-<path d="M128.0 334.0h54.3a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="192.3" y="346.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">803</text>
+<path d="M128.0 334.0h62.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="200.0" y="346.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">801</text>
 <text x="120.0" y="370.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
-<path d="M128.0 358.0h85.2a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="223.2" y="370.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,228</text>
+<path d="M128.0 358.0h89.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="227.4" y="370.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,134</text>
 <text x="120.0" y="394.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M128.0 382.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="372.0" y="394.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">3,277</text>
+<text x="372.0" y="394.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">2,890</text>
 <line x1="128" y1="282" x2="128" y2="404" stroke="#474747"/>
 <text x="452.0" y="272.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">CITM catalog, 1.7 MB</text>
 <text x="548.0" y="298.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M556.0 286.0h42.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
-<text x="608.0" y="298.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">615</text>
+<path d="M556.0 286.0h41.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
+<text x="607.4" y="298.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">595</text>
 <text x="548.0" y="322.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
 <path d="M556.0 310.0h56.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="622.8" y="322.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">812</text>
+<text x="622.8" y="322.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">796</text>
 <text x="548.0" y="346.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
-<path d="M556.0 334.0h94.2a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="660.2" y="346.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,313</text>
+<path d="M556.0 334.0h93.6a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="659.6" y="346.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,278</text>
 <text x="548.0" y="370.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
 <path d="M556.0 358.0h90.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="656.8" y="370.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,267</text>
+<text x="656.8" y="370.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,242</text>
 <text x="548.0" y="394.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M556.0 382.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="800.0" y="394.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">3,181</text>
+<text x="800.0" y="394.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">3,118</text>
 <line x1="556" y1="282" x2="556" y2="404" stroke="#474747"/>
 <text x="24.0" y="448.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Canada, 2.3 MB</text>
 <text x="120.0" y="474.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M128.0 462.0h44.3a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
-<text x="182.3" y="474.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">115</text>
+<path d="M128.0 462.0h44.6a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
+<text x="182.6" y="474.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">115</text>
 <text x="120.0" y="498.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
-<path d="M128.0 486.0h56.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="194.4" y="498.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">144</text>
+<path d="M128.0 486.0h53.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="191.0" y="498.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">135</text>
 <text x="120.0" y="522.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
 <path d="M128.0 510.0h79.5a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="217.5" y="522.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">199</text>
+<text x="217.5" y="522.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">198</text>
 <text x="120.0" y="546.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
-<path d="M128.0 534.0h115.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="253.9" y="546.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">285</text>
+<path d="M128.0 534.0h108.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="246.0" y="546.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">266</text>
 <text x="120.0" y="570.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M128.0 558.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
-<text x="372.0" y="570.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">566</text>
+<text x="372.0" y="570.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">564</text>
 <line x1="128" y1="458" x2="128" y2="580" stroke="#474747"/>
 <text x="452.0" y="448.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Large, 25.9 MB</text>
 <text x="548.0" y="474.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
-<path d="M556.0 462.0h30.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
-<text x="596.8" y="474.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">161</text>
+<path d="M556.0 462.0h29.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
+<text x="595.1" y="474.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">153</text>
 <text x="548.0" y="498.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
-<path d="M556.0 486.0h24.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="590.0" y="498.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">130</text>
+<path d="M556.0 486.0h24.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="590.8" y="498.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">133</text>
 <text x="548.0" y="522.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
-<path d="M556.0 510.0h70.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="636.0" y="522.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">343</text>
+<path d="M556.0 510.0h71.3a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="637.3" y="522.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">347</text>
 <text x="548.0" y="546.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
-<path d="M556.0 534.0h108.7a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="674.7" y="546.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">522</text>
+<path d="M556.0 534.0h116.3a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="682.3" y="546.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">554</text>
 <text x="548.0" y="570.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
 <path d="M556.0 558.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
-<text x="800.0" y="570.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,102</text>
+<text x="800.0" y="570.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1,097</text>
 <line x1="556" y1="458" x2="556" y2="580" stroke="#474747"/>
 <text x="24.0" y="618.0" fill="#9c9c9c" font-size="11" text-anchor="start" font-weight="400">All the bars start at zero. Each panel has its own scale.</text>
 </svg>
