@@ -17,10 +17,10 @@ TEST(TestVersion, CheckVersionMinor)
 
 TEST(TestVersion, CheckVersionPatch)
 {
-  ASSERT_EQ(12, TJ_VERSION_PATCH);
+  ASSERT_EQ(13, TJ_VERSION_PATCH);
 }
 
 TEST(TestVersion, CheckVersionString)
 {
-  ASSERT_STREQ("0.2.12", TJ_VERSION_STRING);
+  ASSERT_STREQ("0.2.13", TJ_VERSION_STRING);
 }
