@@ -622,7 +622,7 @@ Assuming the array below with multiple items, you can query the type of each `TJ
   ...
 ```
 
-Comments are skipped automatically. Prefer a range-based `for` loop over indexed `at()` / `[]` when iterating arrays or objects that may contain JSON5 comments.
+Comments are skipped automatically when iterating or indexing with `at()` / `[]`.
 
 NB: You can technically everything... 
 

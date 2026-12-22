@@ -647,3 +647,283 @@ TEST(TJValueIterators, AddingAndGettingDoesNotCountEverythingAgain)
   }
   ASSERT_LT(seconds_since(start), maximum_seconds);
 }
+
+TEST(TJValueIterators, AtArrayWithCommentsIsCorrectAfterEachChange)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueArray array;
+  array.add(&comment);
+  array.add_number(0);
+  array.add(&comment);
+  array.add(&comment);
+  array.add_number(1);
+  ASSERT_EQ(0, array.at(0)->get_number());
+  ASSERT_EQ(1, array.at(1)->get_number());
+  ASSERT_EQ(nullptr, array.at(2));
+
+  array.add_number(2);
+  array.add(&comment);
+  array.add_number(3);
+  ASSERT_EQ(4u, array.get_number_of_items());
+  for (int i = 0; i < 4; ++i)
+  {
+    ASSERT_EQ(i, array.at(i)->get_number());
+    ASSERT_EQ(i, array[i].get_number());
+  }
+  ASSERT_EQ(nullptr, array.at(4));
+
+  array.remove_at(1);
+  ASSERT_EQ(3u, array.get_number_of_items());
+  ASSERT_EQ(0, array.at(0)->get_number());
+  ASSERT_EQ(2, array.at(1)->get_number());
+  ASSERT_EQ(3, array.at(2)->get_number());
+  ASSERT_EQ(nullptr, array.at(3));
+  array.add_number(4);
+  ASSERT_EQ(4, array.at(3)->get_number());
+  ASSERT_EQ(4u, array.get_number_of_items());
+  ASSERT_EQ(8u, array.get_number_of_elements());
+  ASSERT_STREQ("[0,2,3,4]", array.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TJValueIterators, AtArrayWithCommentsIsCorrectAfterCopyAndMove)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueArray array;
+  for (int i = 0; i < 20; ++i)
+  {
+    array.add(&comment);
+    array.add_number(i);
+  }
+  ASSERT_EQ(19, array.at(19)->get_number());
+
+  TinyJSON::TJValueArray copy(array);
+  TinyJSON::TJValueArray copy_assigned;
+  copy_assigned.add_number(100);
+  ASSERT_EQ(100, copy_assigned.at(0)->get_number());
+  copy_assigned = array;
+  TinyJSON::TJValueArray moved(std::move(copy));
+  TinyJSON::TJValueArray move_assigned;
+  move_assigned.add(&comment);
+  move_assigned.add_number(100);
+  ASSERT_EQ(100, move_assigned.at(0)->get_number());
+  move_assigned = std::move(copy_assigned);
+  std::unique_ptr<TinyJSON::TJValue> cloned(array.clone());
+  const auto* cloned_array = static_cast<const TinyJSON::TJValueArray*>(cloned.get());
+
+  const TinyJSON::TJValueArray* const arrays[] = { &array, &moved, &move_assigned, cloned_array };
+  for (const auto* current : arrays)
+  {
+    ASSERT_EQ(20u, current->get_number_of_items());
+    for (int i = 19; i >= 0; --i)
+    {
+      ASSERT_EQ(i, current->at(i)->get_number());
+    }
+    ASSERT_EQ(nullptr, current->at(20));
+  }
+
+  moved.add_number(20);
+  ASSERT_EQ(20, moved.at(20)->get_number());
+  ASSERT_EQ(nullptr, array.at(20));
+}
+
+TEST(TJValueIterators, AtObjectWithCommentsIsCorrectAfterEachChange)
+{
+  std::unique_ptr<TinyJSON::TJValue> json(TinyJSON::TJ::parse5("{/*a*/k0:0,/*b*/ /*c*/ k1:1,k2:2/*d*/}"));
+  ASSERT_NE(nullptr, json);
+  auto& object = static_cast<TinyJSON::TJValueObject&>(*json);
+  ASSERT_STREQ("k1", object.at(1)->name());
+
+  object.set_number("k3", 3);
+  ASSERT_EQ(4u, object.get_number_of_items());
+  for (int i = 0; i < 4; ++i)
+  {
+    ASSERT_STREQ(("k" + std::to_string(i)).c_str(), object.at(i)->name());
+    ASSERT_EQ(i, object.at(i)->value()->get_number());
+  }
+
+  object.set_number("k1", 10);
+  ASSERT_EQ(10, object.at(1)->value()->get_number());
+  ASSERT_EQ(3, object.at(3)->value()->get_number());
+
+  object.pop("k1");
+  ASSERT_EQ(3u, object.get_number_of_items());
+  ASSERT_STREQ("k0", object.at(0)->name());
+  ASSERT_STREQ("k2", object.at(1)->name());
+  ASSERT_STREQ("k3", object.at(2)->name());
+  ASSERT_EQ(nullptr, object.at(3));
+
+  TinyJSON::TJValueObject copy(object);
+  TinyJSON::TJValueObject moved(std::move(copy));
+  TinyJSON::TJValueObject assigned;
+  assigned.set_number("z", 1);
+  ASSERT_STREQ("z", assigned.at(0)->name());
+  assigned = moved;
+  ASSERT_STREQ("k3", moved.at(2)->name());
+  ASSERT_STREQ("k3", assigned.at(2)->name());
+  ASSERT_EQ(nullptr, assigned.at(3));
+}
+
+TEST(TJValueIterators, LargeArrayWithCommentsAtDoesNotSearchFromTheStart)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueArray array;
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    if (i % 100 == 0)
+    {
+      array.add(&comment);
+    }
+    array.add_number(i);
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    ASSERT_EQ(i, array.at(i)->get_number());
+  }
+  for (int i = large_number_of_items - 1; i >= 0; --i)
+  {
+    ASSERT_EQ(i, array[i].get_number());
+  }
+  ASSERT_EQ(nullptr, array.at(large_number_of_items));
+  ASSERT_LT(seconds_since(start), maximum_seconds);
+}
+
+TEST(TJValueIterators, LargeObjectWithCommentsAtDoesNotSearchFromTheStart)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueObject object;
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    if (i % 100 == 0)
+    {
+      object.set(("c" + std::to_string(i)).c_str(), &comment);
+    }
+    object.set_number(std::to_string(i).c_str(), i);
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    ASSERT_EQ(i, object.at(i)->value()->get_number());
+  }
+  for (int i = large_number_of_items - 1; i >= 0; --i)
+  {
+    ASSERT_EQ(i, object[i].value()->get_number());
+  }
+  ASSERT_EQ(nullptr, object.at(large_number_of_items));
+  ASSERT_LT(seconds_since(start), maximum_seconds);
+}
+
+TEST(TJValueIterators, AddingAndGettingWithCommentsDoesNotSearchFromTheStart)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  const auto start = std::chrono::steady_clock::now();
+  TinyJSON::TJValueArray array;
+  TinyJSON::TJValueObject object;
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    if (i % 100 == 0)
+    {
+      array.add(&comment);
+      object.set(("c" + std::to_string(i)).c_str(), &comment);
+    }
+    array.add_number(i);
+    ASSERT_EQ(0, array.at(0)->get_number());
+    ASSERT_EQ(i, array.at(i)->get_number());
+    object.set_number(std::to_string(i).c_str(), i);
+    ASSERT_EQ(i, object.at(i)->value()->get_number());
+  }
+  ASSERT_LT(seconds_since(start), maximum_seconds);
+}
+
+TEST(TJValueIterators, LargeArrayWithCommentsRemoveAtDoesNotSearchFromTheStart)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueArray array;
+  for (int i = 0; i < large_number_of_items; ++i)
+  {
+    if (i % 100 == 0)
+    {
+      array.add(&comment);
+    }
+    array.add_number(i);
+  }
+
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = large_number_of_items - 1; i >= large_number_of_items / 2; --i)
+  {
+    array.remove_at(static_cast<unsigned int>(i));
+    ASSERT_EQ(i - 1, array.at(i - 1)->get_number());
+  }
+  ASSERT_EQ(static_cast<unsigned int>(large_number_of_items / 2), array.get_number_of_items());
+  ASSERT_LT(seconds_since(start), maximum_seconds);
+}
+
+TEST(TJValueIterators, ArrayItemPositionsGrowAndHandleEmptyAndFrontRemoves)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueArray array;
+  array.add(&comment);
+  array.add_number(0);
+  ASSERT_EQ(0, array.at(0)->get_number());
+
+  for (int i = 1; i < 25; ++i)
+  {
+    if (i % 3 == 0)
+    {
+      array.add(&comment);
+    }
+    array.add_number(i);
+  }
+  ASSERT_EQ(25u, array.get_number_of_items());
+  for (int i = 0; i < 25; ++i)
+  {
+    ASSERT_EQ(i, array.at(i)->get_number());
+  }
+
+  array.remove_at(25);
+  ASSERT_EQ(25u, array.get_number_of_items());
+
+  for (int i = 0; i < 25; ++i)
+  {
+    ASSERT_EQ(i, array.at(0)->get_number());
+    array.remove_at(0);
+  }
+  ASSERT_EQ(0u, array.get_number_of_items());
+  ASSERT_EQ(nullptr, array.at(0));
+
+  array.add_number(100);
+  array.add(&comment);
+  array.add_number(101);
+  ASSERT_EQ(2u, array.get_number_of_items());
+  ASSERT_EQ(100, array.at(0)->get_number());
+  ASSERT_EQ(101, array.at(1)->get_number());
+  ASSERT_EQ(nullptr, array.at(2));
+}
+
+TEST(TJValueIterators, ObjectItemPositionsGrowAndHandleSelfAssignment)
+{
+  const TinyJSON::TJValueComment comment("/*a*/");
+  TinyJSON::TJValueObject object;
+  object.set("c0", &comment);
+  object.set_number("k0", 0);
+  ASSERT_EQ(0, object.at(0)->value()->get_number());
+
+  for (int i = 1; i < 25; ++i)
+  {
+    if (i % 3 == 0)
+    {
+      object.set(("c" + std::to_string(i)).c_str(), &comment);
+    }
+    object.set_number(("k" + std::to_string(i)).c_str(), i);
+  }
+
+  TinyJSON::TJValueObject& self_ref = object;
+  object = self_ref;
+  ASSERT_EQ(25u, object.get_number_of_items());
+  for (int i = 0; i < 25; ++i)
+  {
+    ASSERT_EQ(i, object.at(i)->value()->get_number());
+  }
+}

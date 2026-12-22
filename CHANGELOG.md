@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Incremented version to 0.2.13.
 - Made array and object iteration $O(N)$ instead of $O(N^2)$ by advancing directly over elements while skipping comments.
-- Made `at()` and `operator[int]` $O(1)$ when no comments are present, and updated the cached item count on insert instead of recounting.
+- Made `at()`, `operator[int]`, and `TJValueArray::remove_at()` $O(1)$ lookup (using a lazily built item-position table when JSON5 comments are present), and updated cached item counts/positions incrementally on insert and remove.
 
 ### Added
-- Tests for comment-skipping iterators, item-count updates, and large arrays/objects.
+- Tests for comment-skipping iterators, `at()` / `remove_at()` with comments, item-count updates, and large arrays/objects.
 
 ## [0.2.12] - 2026-12-16
 

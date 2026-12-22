@@ -965,20 +965,36 @@ class TJDictionary;
   class TJNumberedValues
   {
   protected:
-    TJNumberedValues() noexcept : _number_of_items(-1)
+    TJNumberedValues() noexcept :
+      _number_of_items(-1),
+      _item_positions(nullptr),
+      _number_of_item_positions(0),
+      _item_positions_capacity(0)
     {
     }
-    TJNumberedValues(const TJNumberedValues& other) noexcept : _number_of_items(other._number_of_items)
+    TJNumberedValues(const TJNumberedValues& other) noexcept :
+      _number_of_items(other._number_of_items),
+      _item_positions(nullptr),
+      _number_of_item_positions(0),
+      _item_positions_capacity(0)
     {
     }
-    TJNumberedValues(TJNumberedValues&& other) noexcept : _number_of_items(other._number_of_items)
+    TJNumberedValues(TJNumberedValues&& other) noexcept :
+      _number_of_items(other._number_of_items),
+      _item_positions(other._item_positions),
+      _number_of_item_positions(other._number_of_item_positions),
+      _item_positions_capacity(other._item_positions_capacity)
     {
       other._number_of_items = 0;
+      other._item_positions = nullptr;
+      other._number_of_item_positions = 0;
+      other._item_positions_capacity = 0;
     }
     TJNumberedValues& operator=(const TJNumberedValues& other) noexcept
     {
       if (this != &other)
       {
+        free_item_positions();
         _number_of_items = other._number_of_items;
       }
       return *this;
@@ -987,34 +1003,117 @@ class TJDictionary;
     {
       if (this != &other)
       {
+        free_item_positions();
         _number_of_items = other._number_of_items;
+        _item_positions = other._item_positions;
+        _number_of_item_positions = other._number_of_item_positions;
+        _item_positions_capacity = other._item_positions_capacity;
         other._number_of_items = 0;
+        other._item_positions = nullptr;
+        other._number_of_item_positions = 0;
+        other._item_positions_capacity = 0;
       }
       return *this;
     }
+    ~TJNumberedValues()
+    {
+      free_item_positions();
+    }
+
     int get_number_of_items() const noexcept {
       return _number_of_items;
     };
     void reset_number_of_items() noexcept {
       _number_of_items = -1;
+      free_item_positions();
     }
     void set_number_of_items(int number_of_items) const noexcept {
       _number_of_items = number_of_items;
     }
 
-    void element_added(bool is_comment, unsigned int number_of_elements) noexcept
+    void element_added(bool is_comment, unsigned int number_of_elements)
     {
       if (number_of_elements == 1)
       {
         _number_of_items = 0;
+        _number_of_item_positions = 0;
       }
       if (_number_of_items != -1 && !is_comment)
       {
+        if (_item_positions != nullptr)
+        {
+          add_item_position(number_of_elements - 1);
+        }
         ++_number_of_items;
       }
     }
+
+    void item_removed(unsigned int item_index) noexcept
+    {
+      if (_number_of_items <= 0)
+      {
+        reset_number_of_items();
+        return;
+      }
+      if (_item_positions != nullptr)
+      {
+        for (unsigned int i = item_index + 1; i < _number_of_item_positions; ++i)
+        {
+          _item_positions[i - 1] = _item_positions[i] - 1;
+        }
+        --_number_of_item_positions;
+      }
+      --_number_of_items;
+    }
+
+    bool has_item_positions() const noexcept
+    {
+      return _item_positions != nullptr;
+    }
+
+    unsigned int item_position(unsigned int item_index) const noexcept
+    {
+      return _item_positions[item_index];
+    }
+
+    void begin_item_positions(unsigned int capacity) const
+    {
+      free_item_positions();
+      _item_positions_capacity = capacity < 8 ? 8 : capacity;
+      _item_positions = new unsigned int[_item_positions_capacity];
+      _number_of_item_positions = 0;
+    }
+
+    void add_item_position(unsigned int element_index) const
+    {
+      if (_number_of_item_positions == _item_positions_capacity)
+      {
+        const unsigned int capacity = _item_positions_capacity * 2;
+        auto* item_positions = new unsigned int[capacity];
+        for (unsigned int i = 0; i < _number_of_item_positions; ++i)
+        {
+          item_positions[i] = _item_positions[i];
+        }
+        delete[] _item_positions;
+        _item_positions = item_positions;
+        _item_positions_capacity = capacity;
+      }
+      _item_positions[_number_of_item_positions++] = element_index;
+    }
+
   private:
+    void free_item_positions() const noexcept
+    {
+      delete[] _item_positions;
+      _item_positions = nullptr;
+      _number_of_item_positions = 0;
+      _item_positions_capacity = 0;
+    }
+
     mutable int _number_of_items;
+    mutable unsigned int* _item_positions;
+    mutable unsigned int _number_of_item_positions;
+    mutable unsigned int _item_positions_capacity;
   };
 
 
@@ -1608,6 +1707,7 @@ class TJDictionary;
 
     void move_member_to_members(TJMember* member);
     void free_members();
+    void build_item_positions() const;
   };
 
   // A Json object that contain an array of key/value pairs.
@@ -1775,6 +1875,7 @@ class TJDictionary;
     TJLIST* _values;
 
     void free_values();
+    void build_item_positions() const;
   };
 
   // A string JSon
