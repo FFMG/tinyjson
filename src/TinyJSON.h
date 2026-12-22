@@ -59,10 +59,11 @@
 //           Optimised `dump()` / `internal_dump()`
 //           Eliminates RTTI overhead on every getter call.
 //           Replaced `fast_power_of_10` and `get_number_of_digits` to speed things up 
+// v0.2.13 - iterators, `at( ... )` and `operator[int]` no longer search from the start of the array/object for each item.
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
-static const short TJ_VERSION_PATCH = 12;
-static const char TJ_VERSION_STRING[] = "0.2.12";
+static const short TJ_VERSION_PATCH = 13;
+static const char TJ_VERSION_STRING[] = "0.2.13";
 
 #ifndef TJ_USE_CHAR
 #  define TJ_USE_CHAR 1
@@ -486,6 +487,7 @@ class TJDictionary;
     class base_iterator
     {
       friend TJValue;
+      struct end_tag {};
       int _current;
       const int _size;
 #if __cplusplus >= 201402L  // C++14 or later
@@ -495,17 +497,28 @@ class TJDictionary;
 #endif            
       TJValueType& _type;
 
+      base_iterator(TJValueType& type, end_tag) :
+        _current(type.internal_size()),
+        _size(_current),
+        _type(type)
+      {
+      }
+
       static base_iterator make_begin(TJValueType& value)
       {
-        base_iterator it(value);
-        it._current = 0;
-        return it;
+        return base_iterator(value);
       }
       static base_iterator make_end(TJValueType& value)
       {
-        base_iterator it(value);
-        it._current = it._size;
-        return it;
+        return base_iterator(value, end_tag());
+      }
+
+      void skip_comments() noexcept
+      {
+        while (_current < _size && !_type.internal_is_item(_current))
+        {
+          ++_current;
+        }
       }
     public:
       base_iterator(TJValueType& type) :
@@ -513,6 +526,7 @@ class TJDictionary;
         _size(type.internal_size()),
         _type(type)
       {
+        skip_comments();
       }
 
       const TJValueType& operator*() const noexcept
@@ -525,19 +539,22 @@ class TJDictionary;
       }
       base_iterator& operator++() noexcept
       {
-        ++_current;
-        if (_current >= _size)
+        if (_current < _size)
         {
-          _current = _size;
+          ++_current;
+          skip_comments();
         }
         return *this;
       }
       base_iterator& operator--() noexcept
       {
-        --_current;
-        if (_current < 0)
+        for (int previous = _current - 1; previous >= 0; --previous)
         {
-          _current = 0;
+          if (_type.internal_is_item(previous))
+          {
+            _current = previous;
+            break;
+          }
         }
         return *this;
       }
@@ -808,6 +825,7 @@ class TJDictionary;
     virtual void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const = 0;
 
     virtual int internal_size() const;
+    virtual bool internal_is_item(int index) const;
     virtual const TJValue& internal_at(int index) const;
     virtual TJValue& internal_at(int index);
 
@@ -982,6 +1000,18 @@ class TJDictionary;
     }
     void set_number_of_items(int number_of_items) const noexcept {
       _number_of_items = number_of_items;
+    }
+
+    void element_added(bool is_comment, unsigned int number_of_elements) noexcept
+    {
+      if (number_of_elements == 1)
+      {
+        _number_of_items = 0;
+      }
+      if (_number_of_items != -1 && !is_comment)
+      {
+        ++_number_of_items;
+      }
     }
   private:
     mutable int _number_of_items;
@@ -1556,6 +1586,7 @@ class TJDictionary;
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
     virtual int internal_size() const override;
+    virtual bool internal_is_item(int index) const override;
     virtual const TJValue& internal_at(int index) const override;
     virtual TJValue& internal_at(int index) override;
 
@@ -1735,6 +1766,7 @@ class TJDictionary;
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
     
     virtual int internal_size() const override;
+    virtual bool internal_is_item(int index) const override;
     virtual const TJValue& internal_at(int index) const override;
     virtual TJValue& internal_at(int index) override;
 

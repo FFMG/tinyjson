@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.13] - 2026-12-21
+
+### Changed
+- Incremented version to 0.2.13.
+- Made array and object iteration $O(N)$ instead of $O(N^2)$ by advancing directly over elements while skipping comments.
+- Made `at()` and `operator[int]` $O(1)$ when no comments are present, and updated the cached item count on insert instead of recounting.
+
+### Added
+- Tests for comment-skipping iterators, item-count updates, and large arrays/objects.
+
 ## [0.2.12] - 2026-12-16
 
 ### Changed
