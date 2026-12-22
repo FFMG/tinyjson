@@ -32,6 +32,7 @@ A lightweight and lightning-fast C++ JSON & JSON5 parser designed for high perfo
   - [UTF-8 DOM](#utf-8-dom)
   - [Objects](#objects)
   - [Arrays](#arrays)
+  - [Nested objects and arrays](#nested-objects-and-arrays)
   - [Iterate values](#iterate-values)
   - [Get values](#get-values)
   - [Set values](#set-values)
@@ -581,6 +582,27 @@ You can remove an item at a certain position using `remove_at(index)`.
   ...
 
   delete json;
+```
+
+### Nested objects and arrays
+
+Use `std::move(...)` to move an object or array into another without copying (the moved-from value is left empty). Pass a pointer or lvalue to copy instead.
+
+```cpp
+  TinyJSON::TJValueArray root;
+  TinyJSON::TJValueArray tags;
+  tags.add_string("new");
+  tags.add_string("sale");
+
+  TinyJSON::TJValueObject record;
+  record.set_number("id", 1);
+  record.set("tags", std::move(tags));   // moved (tags is now empty)
+  root.add(std::move(record));           // moved (record is now empty)
+
+  // Pass a pointer or lvalue to copy instead:
+  // record.set("tags", &tags);
+  // record.set("tags", tags);
+  // root.add(&record);
 ```
 
 ### Data type
