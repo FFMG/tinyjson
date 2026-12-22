@@ -5095,6 +5095,13 @@ namespace TinyJSON
     // default just one value
     return 1;
   }
+
+  bool TJValue::internal_is_item(int index) const
+  {
+    (void)index;
+    return true;
+  }
+
   const TJValue& TJValue::internal_at(int index) const
   {
     (void)index;
@@ -6203,17 +6210,22 @@ namespace TinyJSON
 
   int TJValueObject::internal_size() const
   {
-    return get_number_of_items();
+    return static_cast<int>(get_number_of_elements());
+  }
+
+  bool TJValueObject::internal_is_item(int index) const
+  {
+    return !element_at(index)->value()->is_comment();
   }
 
   const TJValue& TJValueObject::internal_at(int index) const
   {
-    return *(at(index))->value();
+    return *(element_at(index))->value();
   }
 
   TJValue& TJValueObject::internal_at(int index)
   {
-    return *(at(index))->value();
+    return *(element_at(index))->value();
   }
 
   void TJValueObject::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
@@ -6401,43 +6413,40 @@ namespace TinyJSON
       return nullptr;
     }
 
-    int current_idx = 0;
+    const unsigned int number_of_items = get_number_of_items();
+    if (unsigned(idx) >= number_of_items)
+    {
+      return nullptr;
+    }
+
+    if (number_of_items == get_number_of_elements())
+    {
+      return element_at(idx);
+    }
+
+    if (!TJNumberedValues::has_item_positions())
+    {
+      build_item_positions();
+    }
+    return element_at(static_cast<int>(TJNumberedValues::item_position(unsigned(idx))));
+  }
+
+  void TJValueObject::build_item_positions() const
+  {
+    const unsigned int number_of_elements = get_number_of_elements();
+    TJNumberedValues::begin_item_positions(get_number_of_items());
+    for (unsigned int i = 0; i < number_of_elements; ++i)
+    {
 #if TJ_INCLUDE_STDVECTOR == 1
-    if (_members == nullptr)
-    {
-      return nullptr;
-    }
-    for (auto* member : *_members)
-    {
-      if (!member->value()->is_comment())
-      {
-        if (current_idx == idx)
-        {
-          return member;
-        }
-        current_idx++;
-      }
-    }
+      const auto* member = (*_members)[i];
 #else
-    if (_members == nullptr)
-    {
-      return nullptr;
-    }
-    auto size = _members->size();
-    for (unsigned int i = 0; i < size; ++i)
-    {
-      auto* member = _members->at(i);
+      const auto* member = _members->at(i);
+#endif
       if (!member->value()->is_comment())
       {
-        if (current_idx == idx)
-        {
-          return member;
-        }
-        current_idx++;
+        TJNumberedValues::add_item_position(i);
       }
     }
-#endif
-    return nullptr;
   }
 
   TJMember* TJValueObject::element_at(int idx) const
@@ -6455,12 +6464,19 @@ namespace TinyJSON
 
   void TJValueObject::move_member_to_members(TJMember* member)
   {
+    const bool is_comment = member->value()->is_comment();
     if (TJHelper::move_member_to_members(member, _members))
     {
       // there is no position in a source when the member is moved outside of parsing.
       get_parse_options().callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
+
+      if (is_comment || TJNumberedValues::get_number_of_items() != static_cast<int>(get_number_of_elements()))
+      {
+        TJNumberedValues::reset_number_of_items();
+      }
+      return;
     }
-    TJNumberedValues::reset_number_of_items();
+    TJNumberedValues::element_added(is_comment, get_number_of_elements());
   }
 
   void TJValueObject::free_members()
@@ -6671,17 +6687,22 @@ namespace TinyJSON
 
   int TJValueArray::internal_size() const
   {
-    return get_number_of_items();
+    return static_cast<int>(get_number_of_elements());
+  }
+
+  bool TJValueArray::internal_is_item(int index) const
+  {
+    return !element_at(index)->is_comment();
   }
 
   const TJValue& TJValueArray::internal_at(int index) const
   {
-    return *(at(index));
+    return *(element_at(index));
   }
 
   TJValue& TJValueArray::internal_at(int index)
   {
-    return *(at(index));
+    return *(element_at(index));
   }
 
   void TJValueArray::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
@@ -6881,43 +6902,40 @@ namespace TinyJSON
       return nullptr;
     }
 
-    int current_idx = 0;
+    const unsigned int number_of_items = get_number_of_items();
+    if (unsigned(idx) >= number_of_items)
+    {
+      return nullptr;
+    }
+
+    if (number_of_items == get_number_of_elements())
+    {
+      return element_at(idx);
+    }
+
+    if (!TJNumberedValues::has_item_positions())
+    {
+      build_item_positions();
+    }
+    return element_at(static_cast<int>(TJNumberedValues::item_position(unsigned(idx))));
+  }
+
+  void TJValueArray::build_item_positions() const
+  {
+    const unsigned int number_of_elements = get_number_of_elements();
+    TJNumberedValues::begin_item_positions(get_number_of_items());
+    for (unsigned int i = 0; i < number_of_elements; ++i)
+    {
 #if TJ_INCLUDE_STDVECTOR == 1
-    if (_values == nullptr)
-    {
-      return nullptr;
-    }
-    for (auto* value : *_values)
-    {
-      if (!value->is_comment())
-      {
-        if (current_idx == idx)
-        {
-          return value;
-        }
-        current_idx++;
-      }
-    }
+      const auto* value = (*_values)[i];
 #else
-    if (_values == nullptr)
-    {
-      return nullptr;
-    }
-    auto size = _values->size();
-    for (unsigned int i = 0; i < size; ++i)
-    {
-      auto* value = _values->at(i);
+      const auto* value = _values->at(i);
+#endif
       if (!value->is_comment())
       {
-        if (current_idx == idx)
-        {
-          return value;
-        }
-        current_idx++;
+        TJNumberedValues::add_item_position(i);
       }
     }
-#endif
-    return nullptr;
   }
 
   TJValue* TJValueArray::element_at(int idx) const
@@ -7056,7 +7074,6 @@ namespace TinyJSON
 
   void TJValueArray::add_move(TJValue * value)
   {
-    TJNumberedValues::reset_number_of_items();
     if (nullptr == value)
     {
       auto* nullObject = new TJValueNull(_parse_options);
@@ -7073,6 +7090,7 @@ namespace TinyJSON
 #else
     _values->add(value);
 #endif
+    TJNumberedValues::element_added(value->is_comment(), get_number_of_elements());
   }
 
   void TJValueArray::add(const TJValue * value)
@@ -7133,20 +7151,14 @@ namespace TinyJSON
       return;
     }
 
-    unsigned int element_index = 0;
-    unsigned int current_item_index = 0;
-    auto size = _values->size();
-    for (unsigned int i = 0; i < size; ++i)
+    unsigned int element_index = index;
+    if (get_number_of_items() != get_number_of_elements())
     {
-      if (!_values->at(i)->is_comment())
+      if (!TJNumberedValues::has_item_positions())
       {
-        if (current_item_index == index)
-        {
-          element_index = i;
-          break;
-        }
-        current_item_index++;
+        build_item_positions();
       }
+      element_index = TJNumberedValues::item_position(index);
     }
 
 #if TJ_INCLUDE_STDVECTOR == 1
@@ -7155,7 +7167,7 @@ namespace TinyJSON
 #else
     _values->remove_at(element_index);
 #endif
-    TJNumberedValues::reset_number_of_items();
+    TJNumberedValues::item_removed(index);
   }
 
   ///////////////////////////////////////
