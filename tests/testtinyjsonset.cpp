@@ -88,3 +88,139 @@ TEST(TestSet, OperatorBracketAccess)
   ASSERT_EQ(42, obj["a"].as<int>());
   ASSERT_TRUE(obj["b"].is_null());
 }
+
+TEST(TestSet, SetMovedArrayIsNotCopied)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string(TJCHARPREFIX("a"));
+  tags.add_string(TJCHARPREFIX("b"));
+  const auto* first_tag = tags.at(0);
+
+  TinyJSON::TJValueObject record;
+  record.set(TJCHARPREFIX("tags"), std::move(tags));
+  ASSERT_EQ(1u, record.get_number_of_items());
+  const auto* moved = static_cast<const TinyJSON::TJValueArray*>(record.at(0)->value());
+  ASSERT_EQ(first_tag, moved->at(0));
+  ASSERT_STREQ(TJCHARPREFIX("{\"tags\":[\"a\",\"b\"]}"), record.dump(TinyJSON::formatting::minify));
+
+  ASSERT_EQ(0u, tags.get_number_of_items());
+  tags.add_string(TJCHARPREFIX("c"));
+  ASSERT_STREQ(TJCHARPREFIX("[\"c\"]"), tags.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ(TJCHARPREFIX("{\"tags\":[\"a\",\"b\"]}"), record.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestSet, SetMovedObjectIsNotCopied)
+{
+  TinyJSON::TJValueObject inner;
+  inner.set_number(TJCHARPREFIX("id"), 1);
+  const auto* id = inner.at(0);
+
+  TinyJSON::TJValueObject outer;
+  outer.set(TJCHARPREFIX("inner"), std::move(inner));
+  const auto* moved = static_cast<const TinyJSON::TJValueObject*>(outer.at(0)->value());
+  ASSERT_EQ(id, moved->at(0));
+  ASSERT_EQ(0u, inner.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"inner\":{\"id\":1}}"), outer.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestSet, SetMovedValueReplacesAnExistingKey)
+{
+  TinyJSON::TJValueObject object;
+  object.set_number(TJCHARPREFIX("a"), 1);
+  object.set_number(TJCHARPREFIX("b"), 2);
+  object.set(TJCHARPREFIX("a"), TinyJSON::TJValueString(TJCHARPREFIX("one")));
+  ASSERT_EQ(2u, object.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"a\":\"one\",\"b\":2}"), object.dump(TinyJSON::formatting::minify));
+
+  object.set(TJCHARPREFIX("c"), TinyJSON::TJValueComment(TJCHARPREFIX("/*c*/")));
+  ASSERT_EQ(2u, object.get_number_of_items());
+  ASSERT_EQ(3u, object.get_number_of_elements());
+  ASSERT_STREQ(TJCHARPREFIX("b"), object.at(1)->name());
+}
+
+TEST(TestSet, SetLvalueStillCopies)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string(TJCHARPREFIX("a"));
+  TinyJSON::TJValueObject record;
+  record.set(TJCHARPREFIX("tags"), tags);
+  record.set(TJCHARPREFIX("tags2"), &tags);
+  ASSERT_EQ(1u, tags.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"tags\":[\"a\"],\"tags2\":[\"a\"]}"), record.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestSet, BuildNestedDocumentByMoving)
+{
+  TinyJSON::TJValueArray root;
+  for (int i = 0; i < 3; ++i)
+  {
+    TinyJSON::TJValueArray tags;
+    tags.add_string(TJCHARPREFIX("x"));
+    TinyJSON::TJValueObject record;
+    record.set_number(TJCHARPREFIX("id"), i);
+    record.set(TJCHARPREFIX("tags"), std::move(tags));
+    root.add(std::move(record));
+  }
+  ASSERT_STREQ(TJCHARPREFIX("[{\"id\":0,\"tags\":[\"x\"]},{\"id\":1,\"tags\":[\"x\"]},{\"id\":2,\"tags\":[\"x\"]}]"), root.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestSet, SetMovedValuesOfEveryType)
+{
+  TinyJSON::TJValueObject object;
+  TinyJSON::TJValueString text(TJCHARPREFIX("hello"));
+  object.set(TJCHARPREFIX("s"), std::move(text));
+  object.set(TJCHARPREFIX("b"), TinyJSON::TJValueBoolean(true));
+  object.set(TJCHARPREFIX("n"), TinyJSON::TJValueNull());
+  object.set(TJCHARPREFIX("i"), TinyJSON::TJValueNumberInt(42));
+  object.set(TJCHARPREFIX("f"), TinyJSON::TJValueNumberFloat(12.5L));
+  std::unique_ptr<TinyJSON::TJValue> exponent(TinyJSON::TJ::parse(TJCHARPREFIX("1.5e+20")));
+  ASSERT_NE(nullptr, exponent);
+  object.set(TJCHARPREFIX("e"), std::move(*exponent));
+  ASSERT_STREQ(TJCHARPREFIX("{\"s\":\"hello\",\"b\":true,\"n\":null,\"i\":42,\"f\":12.5,\"e\":1.5e+20}"), object.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ(TJCHARPREFIX("\"\""), text.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestSet, SetConstLvalueStillCopies)
+{
+  TinyJSON::TJValueArray kept;
+  kept.add_string(TJCHARPREFIX("b"));
+  const TinyJSON::TJValueArray const_array(kept);
+
+  TinyJSON::TJValueObject object;
+  object.set(TJCHARPREFIX("const_moved"), std::move(const_array));
+  ASSERT_EQ(1u, const_array.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"const_moved\":[\"b\"]}"), object.dump(TinyJSON::formatting::minify));
+}
+
+#if TJ_INCLUDE_STD_STRING == 1
+TEST(TestSet, SetMovedWithStdStringKey)
+{
+  TinyJSON::TJValueArray tags;
+  tags.add_string(TJCHARPREFIX("a"));
+  const auto* first_tag = tags.at(0);
+
+  TinyJSON::TJValueObject object;
+  const std::string key_moved = "moved";
+  object.set(key_moved, std::move(tags));
+  ASSERT_EQ(0u, tags.get_number_of_items());
+  ASSERT_EQ(first_tag, static_cast<const TinyJSON::TJValueArray*>(object.at(0)->value())->at(0));
+
+  TinyJSON::TJValueArray kept;
+  kept.add_string(TJCHARPREFIX("b"));
+  const std::string key_copy = "copy";
+  const std::string key_ptr = "ptr";
+  object.set(key_copy, kept);
+  object.set(key_ptr, &kept);
+  ASSERT_EQ(1u, kept.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"moved\":[\"a\"],\"copy\":[\"b\"],\"ptr\":[\"b\"]}"), object.dump(TinyJSON::formatting::minify));
+}
+#endif
+
+TEST(TestSet, SetMovedSelfWrapsPreviousContents)
+{
+  TinyJSON::TJValueObject object;
+  object.set_number(TJCHARPREFIX("id"), 1);
+  object.set(TJCHARPREFIX("self"), std::move(object));
+  ASSERT_EQ(1u, object.get_number_of_items());
+  ASSERT_STREQ(TJCHARPREFIX("{\"self\":{\"id\":1}}"), object.dump(TinyJSON::formatting::minify));
+}

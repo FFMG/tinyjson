@@ -821,6 +821,7 @@ class TJDictionary;
     /// </summary>
     /// <returns></returns>
     virtual TJValue* internal_clone() const = 0;
+    virtual TJValue* internal_move() = 0;
 
     virtual void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const = 0;
 
@@ -1495,6 +1496,8 @@ class TJDictionary;
       set(key, &value);
     }
 
+    void set(const TJCHAR* key, TJValue&& value);
+
     /// <summary>
     /// Set the value of a ... value
     /// </summary>
@@ -1560,14 +1563,24 @@ class TJDictionary;
       set_string(key, value.c_str());
     }
 
-    /// <summary>
-    /// Set the value of a ... value
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="value"></param>
-    /// <returns></returns>
+    inline void set(const std::string& key, const TJValue* value)
+    {
+      set(key.c_str(), value);
+    }
+
+    inline void set(const std::string& key, const TJValue& value)
+    {
+      set(key.c_str(), value);
+    }
+
+    inline void set(const std::string& key, TJValue&& value)
+    {
+      set(key.c_str(), std::move(value));
+    }
+
     template<typename T>
-    void set(const std::string& key, const T& value)
+    typename std::enable_if<!std::is_base_of<TJValue, typename std::remove_pointer<T>::type>::value, void>::type
+    set(const std::string& key, const T& value)
     {
       set<T>(key.c_str(), value);
     }
@@ -1672,6 +1685,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     /// <summary>
     /// Move the value ownership to the members.
     /// The caller will _not_ delete!
@@ -1747,6 +1762,7 @@ class TJDictionary;
     bool is_numeric(bool strict = false) const override;
 
     void add(const TJValue* value);
+    void add(TJValue&& value);
     void add_boolean(bool value);
     void add_string(const TJCHAR* value);
 
@@ -1853,6 +1869,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     /// <summary>
     /// Move the value ownership to the values.
     /// The caller will _not_ delete!
@@ -1906,6 +1924,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     /// <summary>
     /// Move the value ownership of the string.
     /// The caller will _not_ delete!
@@ -1950,6 +1970,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
@@ -1981,6 +2003,8 @@ class TJDictionary;
     /// Clone an array into an identical array
     /// </summary>
     TJValue* internal_clone() const override;
+
+    TJValue* internal_move() override;
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
   };
@@ -2038,6 +2062,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
@@ -2072,6 +2098,8 @@ class TJDictionary;
     /// </summary>
     TJValue* internal_clone() const override;
 
+    TJValue* internal_move() override;
+
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
@@ -2104,6 +2132,8 @@ class TJDictionary;
     /// Clone an array into an identical value object
     /// </summary>
     TJValue* internal_clone() const override;
+
+    TJValue* internal_move() override;
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
@@ -2141,6 +2171,8 @@ class TJDictionary;
     /// Clone a comment into an identical comment object
     /// </summary>
     TJValue* internal_clone() const override;
+
+    TJValue* internal_move() override;
 
     /// <summary>
     /// Move the value ownership of the comment string.

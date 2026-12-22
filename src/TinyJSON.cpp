@@ -5391,6 +5391,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueString::internal_move()
+  {
+    return new TJValueString(std::move(*this));
+  }
+
   TJValue* TJValueString::internal_clone() const
   {
     return new TJValueString(*this);
@@ -5638,6 +5643,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueBoolean::internal_move()
+  {
+    return new TJValueBoolean(std::move(*this));
+  }
+
   TJValue* TJValueBoolean::internal_clone() const
   {
     return new TJValueBoolean(*this);
@@ -5718,6 +5728,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueNull::internal_move()
+  {
+    return new TJValueNull(std::move(*this));
+  }
+
   TJValue* TJValueNull::internal_clone() const
   {
     return new TJValueNull(*this);
@@ -5923,6 +5938,19 @@ namespace TinyJSON
     auto member = new TJMember(key, nullptr);
     auto clone = value->clone();
     member->move_value(clone);
+    move_member_to_members(member);
+  }
+
+  void TJValueObject::set(const TJCHAR* key, TJValue&& value)
+  {
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+
+    auto member = new TJMember(key, nullptr);
+    auto moved = value.internal_move();
+    member->move_value(moved);
     move_member_to_members(member);
   }
 
@@ -6183,6 +6211,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueObject::internal_move()
+  {
+    return new TJValueObject(std::move(*this));
+  }
+
   TJValue* TJValueObject::internal_clone() const
   {
     auto object = new TJValueObject(_parse_options);
@@ -6817,6 +6850,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueArray::internal_move()
+  {
+    return new TJValueArray(std::move(*this));
+  }
+
   TJValue* TJValueArray::internal_clone() const
   {
     auto array = new TJValueArray(_parse_options);
@@ -7104,6 +7142,11 @@ namespace TinyJSON
     add_move(value->clone());
   }
 
+  void TJValueArray::add(TJValue&& value)
+  {
+    add_move(value.internal_move());
+  }
+
   void TJValueArray::add_raw_numbers(const std::vector<long long>&values)
   {
     for (const auto& value : values)
@@ -7368,6 +7411,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueNumberInt::internal_move()
+  {
+    return new TJValueNumberInt(std::move(*this));
+  }
+
   TJValue* TJValueNumberInt::internal_clone() const
   {
     return new TJValueNumberInt(*this);
@@ -7601,6 +7649,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueNumberFloat::internal_move()
+  {
+    return new TJValueNumberFloat(std::move(*this));
+  }
+
   TJValue* TJValueNumberFloat::internal_clone() const
   {
     return new TJValueNumberFloat(*this);
@@ -7797,6 +7850,11 @@ namespace TinyJSON
   /// Allow each derived class to create a copy of itself.
   /// </summary>
   /// <returns></returns>
+  TJValue* TJValueNumberExponent::internal_move()
+  {
+    return new TJValueNumberExponent(std::move(*this));
+  }
+
   TJValue* TJValueNumberExponent::internal_clone() const
   {
     return new TJValueNumberExponent(*this);
@@ -7920,6 +7978,11 @@ namespace TinyJSON
   const TJCHAR* TJValueComment::raw_value() const
   {
     return _value == nullptr ? TJCHARPREFIX("") : _value;
+  }
+
+  TJValue* TJValueComment::internal_move()
+  {
+    return new TJValueComment(std::move(*this));
   }
 
   TJValue* TJValueComment::internal_clone() const

@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made `at()`, `operator[int]`, and `TJValueArray::remove_at()` $O(1)$ lookup (using a lazily built item-position table when JSON5 comments are present), and updated cached item counts/positions incrementally on insert and remove.
 
 ### Added
-- Tests for comment-skipping iterators, `at()` / `remove_at()` with comments, item-count updates, and large arrays/objects.
+- `TJValueObject::set(key, TJValue&&)` and `TJValueArray::add(TJValue&&)` overloads to move values into objects and arrays without copying (passing a pointer or lvalue still copies).
+- Tests for comment-skipping iterators, `at()` / `remove_at()` with comments, item-count updates, large arrays/objects, and moving values into arrays/objects.
 
 ## [0.2.12] - 2026-12-16
 
