@@ -6,7 +6,7 @@ TinyJSON 0.2.13 against nlohmann/json 3.12.0, RapidJSON 297637bc, simdjson 5.5.0
 There is no overall winner on this page: look at the scenario that is closest to what you do.
 TinyJSON is not the fastest library, and we show the results where it is last.
 
-Measured on 2026-12-22, AMD Ryzen 5 5600G with Radeon Graphics, Windows 11, MSVC 19.44.35230.0, Release. Your numbers will be different, [run it yourself](benchmarks/README.md).
+Measured on 2026-12-23, AMD Ryzen 5 5600G with Radeon Graphics, Windows 11, MSVC 19.44.35230.0, Release. Your numbers will be different, [run it yourself](benchmarks/README.md).
 
 - [Compared with other libraries](#compared-with-other-libraries)
 - [TinyJSON over time](#tinyjson-over-time)
@@ -27,12 +27,12 @@ Parse the text into a document, then free it.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 94.1 (16.8x) | 72.1 (21.9x) | 271 (5.8x) | **1,578** | 965 (1.6x) |
-| Medium, 8 KB | 64.2 (29.6x) | 64.9 (29.3x) | 409 (4.7x) | 1,446 (1.3x) | **1,903** |
-| Twitter, 632 KB | 128 (25.5x) | 104 (31.5x) | 445 (7.3x) | **3,266** | 2,285 ~ (1.4x) |
-| CITM catalog, 1.7 MB | 180 (19.2x) | 128 (27.1x) | 634 ~ (5.5x) | **3,467** | 1,610 ~ (2.2x) |
-| Canada, 2.3 MB | 57.8 (17.4x) | 49.9 (20.1x) | 557 (1.8x) | **1,004** | 828 (1.2x) |
-| Large, 25.9 MB | 63 (26.6x) | 62.9 (26.7x) | 384 (4.4x) | **1,678** | 849 (2.0x) |
+| Small, 229 bytes | 97.1 (16.3x) | 71.5 (22.1x) | 270 (5.9x) | **1,584** | 971 (1.6x) |
+| Medium, 8 KB | 65.4 (28.8x) | 64.9 (29.0x) | 413 (4.6x) | 1,438 (1.3x) | **1,882** |
+| Twitter, 632 KB | 132 (24.6x) | 103 (31.6x) | 454 (7.2x) | **3,252** | 2,507 (1.3x) |
+| CITM catalog, 1.7 MB | 183 (18.8x) | 126 (27.3x) | 641 ~ (5.4x) | **3,453** | 1,611 ~ (2.1x) |
+| Canada, 2.3 MB | 57.9 (17.3x) | 50.5 (19.8x) | 571 ~ (1.7x) | **999** | 822 (1.2x) |
+| Large, 25.9 MB | 63.3 (26.2x) | 63.5 (26.1x) | 382 (4.3x) | **1,655** | 843 (2.0x) |
 
 ### Read and use
 
@@ -45,12 +45,12 @@ Parse the text, visit every key and value once, then free the document.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 85.4 (11.6x) | 65.5 (15.1x) | 255 (3.9x) | **989** | 752 (1.3x) |
-| Medium, 8 KB | 67.4 (18.0x) | 59 (20.6x) | 363 (3.3x) | 864 (1.4x) | **1,214** |
-| Twitter, 632 KB | 120 (18.6x) | 97.7 (22.8x) | 443 ~ (5.0x) | **2,232** | 1,815 ~ (1.2x) |
-| CITM catalog, 1.7 MB | 172 (13.3x) | 119 (19.1x) | 601 (3.8x) | **2,276** | 1,268 (1.8x) |
-| Canada, 2.3 MB | 52 (14.1x) | 47.4 (15.5x) | 515 (1.4x) | 501 (1.5x) | **734** |
-| Large, 25.9 MB | 54.8 (21.1x) | 55.2 (21.0x) | 356 (3.2x) | **1,157** | 768 (1.5x) |
+| Small, 229 bytes | 87.1 (11.4x) | 65 (15.2x) | 256 (3.9x) | **990** | 753 (1.3x) |
+| Medium, 8 KB | 68.7 (17.7x) | 58.8 (20.6x) | 359 (3.4x) | 862 (1.4x) | **1,214** |
+| Twitter, 632 KB | 125 (17.7x) | 97.6 (22.8x) | 435 (5.1x) | **2,220** | 1,860 ~ (1.2x) |
+| CITM catalog, 1.7 MB | 178 (12.8x) | 119 (19.1x) | 614 ~ (3.7x) | **2,278** | 1,267 (1.8x) |
+| Canada, 2.3 MB | 51.7 (14.0x) | 49.1 (14.7x) | 533 ~ (1.4x) | 498 (1.5x) | **724** |
+| Large, 25.9 MB | 55.1 (20.5x) | 54.8 (20.6x) | 354 (3.2x) | **1,131** | 740 (1.5x) |
 
 ### Write, minified
 
@@ -63,12 +63,12 @@ Write a document as text without any white space.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 622 (3.1x) | 267 (7.1x) | 498 (3.8x) | 804 (2.4x) | **1,907** |
-| Medium, 8 KB | 474 ~ (3.9x) | 274 (6.8x) | 528 (3.5x) | 881 (2.1x) | **1,862** |
-| Twitter, 632 KB | 940 (4.2x) | 394 ~ (10.1x) | 1,039 (3.8x) | 1,386 (2.9x) | **3,988** |
-| CITM catalog, 1.7 MB | 1,551 (3.5x) | 1,137 (4.8x) | 2,392 (2.3x) | 2,634 (2.1x) | **5,429** |
-| Canada, 2.3 MB | 214 (3.6x) | 210 (3.7x) | 269 (2.9x) | 545 (1.4x) | **768** |
-| Large, 25.9 MB | 175 (7.4x) | 143 (9.0x) | 450 (2.9x) | 561 (2.3x) | **1,286** |
+| Small, 229 bytes | 623 ~ (3.0x) | 264 (7.2x) | 495 (3.8x) | 800 (2.4x) | **1,898** |
+| Medium, 8 KB | 458 (4.1x) | 276 (6.8x) | 524 (3.6x) | 872 (2.1x) | **1,865** |
+| Twitter, 632 KB | 869 (4.7x) | 392 (10.5x) | 1,043 (3.9x) | 1,370 (3.0x) | **4,102** |
+| CITM catalog, 1.7 MB | 1,596 (3.3x) | 1,153 (4.6x) | 2,393 (2.2x) | 2,641 (2.0x) | **5,259** |
+| Canada, 2.3 MB | 212 (3.6x) | 209 (3.7x) | 268 (2.9x) | 535 (1.4x) | **766** |
+| Large, 25.9 MB | 176 (7.1x) | 142 (8.9x) | 446 (2.8x) | 559 (2.3x) | **1,258** |
 
 ### Write, indented
 
@@ -81,12 +81,12 @@ Write a document as text, indented by 2 spaces.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 502 (3.3x) | 227 (7.4x) | 375 (4.5x) | 618 (2.7x) | **1,672** |
-| Medium, 8 KB | 339 (4.4x) | 233 (6.5x) | 401 (3.8x) | 716 (2.1x) | **1,506** |
-| Twitter, 632 KB | 629 (5.2x) | 353 (9.3x) | 814 (4.0x) | 1,198 (2.8x) | **3,294** |
-| CITM catalog, 1.7 MB | 625 (5.1x) | 793 (4.1x) | 1,351 (2.4x) | 1,272 (2.5x) | **3,216** |
-| Canada, 2.3 MB | 122 (4.7x) | 143 (4.0x) | 198 (2.9x) | 274 (2.1x) | **571** |
-| Large, 25.9 MB | 159 (7.1x) | 129 (8.8x) | 350 (3.2x) | 491 (2.3x) | **1,129** |
+| Small, 229 bytes | 502 ~ (3.3x) | 225 (7.5x) | 375 (4.5x) | 613 (2.7x) | **1,680** |
+| Medium, 8 KB | 329 (4.6x) | 233 (6.4x) | 402 (3.7x) | 716 (2.1x) | **1,505** |
+| Twitter, 632 KB | 574 (5.7x) | 338 (9.7x) | 814 (4.0x) | 1,184 (2.8x) | **3,287** |
+| CITM catalog, 1.7 MB | 621 (5.2x) | 800 (4.0x) | 1,346 (2.4x) | 1,257 (2.5x) | **3,201** |
+| Canada, 2.3 MB | 117 (4.8x) | 140 (4.1x) | 198 (2.9x) | 269 (2.1x) | **566** |
+| Large, 25.9 MB | 157 (7.0x) | 127 (8.7x) | 348 (3.2x) | 539 ~ (2.1x) | **1,106** |
 
 ### Build
 
@@ -99,8 +99,8 @@ Create a list of records in code, then free it. Each record has 5 properties and
 
 | records/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| 10 records | 940K (18.7x) | 1.09M (16.1x) | 9.45M (1.9x) | n/a | **17.6M** |
-| 1,000 records | 900K (25.8x) | 1.15M (20.1x) | 9.9M (2.3x) | n/a | **23.2M** |
+| 10 records | 1.23M (14.2x) | 1.09M (16.0x) | 9.54M (1.8x) | n/a | **17.5M** |
+| 1,000 records | 1.18M (19.6x) | 1.15M (20.0x) | 10.2M (2.3x) | n/a | **23.1M ~** |
 
 ### Lookup
 
@@ -113,8 +113,8 @@ Find a value by its key in an object that is already parsed.
 
 | lookups/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| 10 keys | **84.1M** | 41.6M (2.0x) | 40.5M (2.1x) | 45.4M (1.9x) | 48.8M (1.7x) |
-| 1,000 keys | **48.6M ~** | 11.8M (4.1x) | 553K (88.0x) | 591K (82.4x) | 621K (78.4x) |
+| 10 keys | **83.6M** | 41.6M (2.0x) | 40.3M (2.1x) | 45.3M (1.8x) | 48.3M (1.7x) |
+| 1,000 keys | **45.1M** | 11.7M (3.8x) | 551K (81.9x) | 623K (72.4x) | 618K (73.0x) |
 
 ## TinyJSON over time
 
@@ -129,12 +129,12 @@ All the versions were built and measured again at the same time, on the same com
 
 | MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 71.5 | 72 | 72 | 71.9 | 96.4 | 94.1 |
-| Medium, 8 KB | 44.7 | 43 | 43.2 | 45.1 ~ | 76.2 | 64.2 |
-| Twitter, 632 KB | 102 | 101 | 104 | 101 ~ | 129 ~ | 128 |
-| CITM catalog, 1.7 MB | 109 | 115 ~ | 119 ~ | 114 | 184 ~ | 180 |
-| Canada, 2.3 MB | 45.6 | 44.9 | 51.4 | 52.8 | 56.9 | 57.8 |
-| Large, 25.9 MB | 40.7 | 40.9 | 42 | 42.3 | 64.8 | 63 |
+| Small, 229 bytes | 71.7 | 71.6 | 71.7 | 72.3 | 95.7 | 97.1 |
+| Medium, 8 KB | 42.5 | 47.4 ~ | 43.2 ~ | 44.8 ~ | 75.8 | 65.4 |
+| Twitter, 632 KB | 101 | 98.9 | 101 ~ | 108 | 124 ~ | 132 |
+| CITM catalog, 1.7 MB | 113 ~ | 112 | 111 ~ | 115 ~ | 179 ~ | 183 |
+| Canada, 2.3 MB | 45.1 | 45 | 51.1 | 52.4 | 57 | 57.9 |
+| Large, 25.9 MB | 40.5 | 40.9 | 41.5 | 41.4 | 63 | 63.3 |
 
 ### Read and use, by version
 
@@ -145,12 +145,12 @@ All the versions were built and measured again at the same time, on the same com
 
 | MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 62.6 | 62.8 | 62.4 | 62.2 | 84.8 | 85.4 |
-| Medium, 8 KB | 47.3 | 47.6 | 47.3 | 47.6 | 65.4 | 67.4 |
-| Twitter, 632 KB | 90.8 | 91.4 ~ | 90.3 | 91.5 ~ | 104 | 120 |
-| CITM catalog, 1.7 MB | 104 | 109 ~ | 107 ~ | 106 | 174 ~ | 172 |
-| Canada, 2.3 MB | 6.73 | 6.09 | 6.97 | 6.13 | 6.36 | 52 |
-| Large, 25.9 MB | 2.84 | 2.59 | 2.92 | 2.62 ~ | 2.92 | 54.8 |
+| Small, 229 bytes | 62.2 | 62.4 | 62.4 | 62.2 | 84.3 | 87.1 |
+| Medium, 8 KB | 47.6 | 46.7 | 47.5 | 47.5 | 64.4 | 68.7 |
+| Twitter, 632 KB | 88.1 | 91.2 | 90.8 | 92.2 | 112 ~ | 125 |
+| CITM catalog, 1.7 MB | 102 | 105 ~ | 93 ~ | 102 ~ | 166 ~ | 178 |
+| Canada, 2.3 MB | 6.7 | 6.02 | 6.93 | 6.15 | 6.28 | 51.7 |
+| Large, 25.9 MB | 3.01 | 2.66 ~ | 3.05 ~ | 2.65 | 2.99 | 55.1 |
 
 ### Write, minified, by version
 
@@ -161,12 +161,12 @@ All the versions were built and measured again at the same time, on the same com
 
 | MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 360 | 352 | 351 | 346 | 645 | 622 |
-| Medium, 8 KB | 401 | 386 | 406 | 388 | 491 | 474 ~ |
-| Twitter, 632 KB | 552 ~ | 570 ~ | 595 | 596 | 938 | 940 |
-| CITM catalog, 1.7 MB | 611 ~ | 733 ~ | 689 ~ | 745 ~ | 1,645 | 1,551 |
-| Canada, 2.3 MB | 152 | 153 | 167 | 165 | 184 | 214 |
-| Large, 25.9 MB | 91.9 | 93.9 | 101 | 100 | 176 | 175 |
+| Small, 229 bytes | 355 | 347 | 345 | 358 | 650 ~ | 623 ~ |
+| Medium, 8 KB | 388 | 386 | 386 | 405 ~ | 493 ~ | 458 |
+| Twitter, 632 KB | 567 | 563 | 594 | 606 | 900 | 869 |
+| CITM catalog, 1.7 MB | 663 ~ | 723 ~ | 703 ~ | 848 ~ | 1,577 | 1,596 |
+| Canada, 2.3 MB | 151 | 154 | 165 | 165 | 195 ~ | 212 |
+| Large, 25.9 MB | 92 | 92.7 | 99.7 | 100 | 178 | 176 |
 
 ### Write, indented, by version
 
@@ -177,12 +177,12 @@ All the versions were built and measured again at the same time, on the same com
 
 | MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 286 | 285 | 289 | 278 | 506 | 502 |
-| Medium, 8 KB | 286 | 288 | 290 | 270 | 336 | 339 |
-| Twitter, 632 KB | 483 | 484 ~ | 508 | 498 | 593 | 629 |
-| CITM catalog, 1.7 MB | 442 ~ | 353 ~ | 380 ~ | 380 | 622 | 625 |
-| Canada, 2.3 MB | 76.5 | 79.8 | 84.2 | 84 | 110 ~ | 122 |
-| Large, 25.9 MB | 88.6 | 88.3 | 94.8 | 94.5 | 163 | 159 |
+| Small, 229 bytes | 285 | 284 | 283 | 285 | 504 | 502 ~ |
+| Medium, 8 KB | 284 | 287 | 292 | 286 | 339 | 329 |
+| Twitter, 632 KB | 491 | 486 | 504 ~ | 493 | 587 | 574 |
+| CITM catalog, 1.7 MB | 355 ~ | 392 ~ | 331 ~ | 392 ~ | 596 ~ | 621 |
+| Canada, 2.3 MB | 76.1 | 76.1 | 83.6 | 82.6 | 109 | 117 |
+| Large, 25.9 MB | 87.7 | 88 | 93.4 | 94.1 | 161 | 157 |
 
 ### Build, by version
 
@@ -193,8 +193,8 @@ All the versions were built and measured again at the same time, on the same com
 
 | records/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| 10 records | 289K | 290K | 290K | 291K | 435K | 940K |
-| 1,000 records | 277K | 276K | 277K | 280K | 423K | 900K |
+| 10 records | 286K | 290K | 286K | 292K | 437K | 1.23M |
+| 1,000 records | 264K | 279K | 276K | 281K | 420K | 1.18M |
 
 ### Lookup, by version
 
@@ -205,8 +205,8 @@ All the versions were built and measured again at the same time, on the same com
 
 | lookups/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
 |---|---:|---:|---:|---:|---:|---:|
-| 10 keys | 13.4M | 13.4M | 13.3M | 13.3M | 81.7M | 84.1M |
-| 1,000 keys | 7.4M | 7.36M | 7.45M | 7.45M | 47M | 48.6M ~ |
+| 10 keys | 13.3M | 13.4M | 13.3M | 13.3M | 82.2M | 83.6M |
+| 1,000 keys | 7.41M | 7.31M | 7.38M | 7.46M | 44.9M | 45.1M |
 
 ## How it is measured
 
