@@ -4,11 +4,38 @@
 #include "runner.h"
 
 #include <cstring>
+#include <type_traits>
+#include <utility>
 
 #include <TinyJSON.h>
 
 namespace
 {
+  // Since 0.2.13 values can be moved into an array or an object, older versions can only copy them.
+  template<typename Array, typename = void>
+  struct can_move_values : std::false_type
+  {
+  };
+
+  template<typename Array>
+  struct can_move_values<Array, decltype(void(std::declval<Array&>().add(std::declval<TinyJSON::TJValueObject&&>())))> : std::true_type
+  {
+  };
+
+  template<typename Array, typename Object, typename Tags>
+  void add_record(Array& root, Object& record, Tags& tags, std::true_type)
+  {
+    record.set("tags", std::move(tags));
+    root.add(std::move(record));
+  }
+
+  template<typename Array, typename Object, typename Tags>
+  void add_record(Array& root, Object& record, Tags& tags, std::false_type)
+  {
+    record.set("tags", &tags);
+    root.add(&record);
+  }
+
   // The same code is used for all the versions of TinyJSON.
   class tinyjson_adapter
   {
@@ -67,7 +94,7 @@ namespace
     }
 
   private:
-    // set( ... ) and add( ... ) copy the nested values, there is no public function to move them.
+    // The nested values are moved in when the version allows it, otherwise they are copied.
     static void add_records(TinyJSON::TJValueArray& root, int number_of_records)
     {
       for (int i = 0; i < number_of_records; ++i)
@@ -82,8 +109,7 @@ namespace
         record.set_string("name", benchmarks::BUILD_NAME);
         record.set_float("score", benchmarks::BUILD_SCORE);
         record.set_boolean("active", i % 2 == 0);
-        record.set("tags", &tags);
-        root.add(&record);
+        add_record(root, record, tags, can_move_values<TinyJSON::TJValueArray>());
       }
     }
 
