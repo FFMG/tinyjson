@@ -8,6 +8,7 @@
 // It only covers the code paths that differ from the char build.
 #include <gtest/gtest.h>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -342,6 +343,24 @@ TEST(TestWideChar, FileErrorsGiveWideCallbackMessages)
   ASSERT_EQ(nullptr, TinyJSON::TJ::parse_file(TJCHARPREFIX("."), options));
   ASSERT_EQ(2u, messages.size());
   ASSERT_TRUE(tjchar_equal(TJCHARPREFIX("File '.' is a directory!"), messages[1].c_str()));
+}
+
+TEST(TestWideChar, BuiltKeysAndStringsAreKept)
+{
+  const tjstring long_text = to_tjstring(std::string(500, 't'));
+  TinyJSON::TJValueObject object;
+  object.set_string(TJCHARPREFIX("name"), TJCHARPREFIX("hello"));
+  object.set_string(TJCHARPREFIX("long"), long_text.c_str());
+  object.set_number(TJCHARPREFIX(""), 1);
+  TinyJSON::TJValueArray tags;
+  tags.add_string(TJCHARPREFIX("x"));
+  object.set(TJCHARPREFIX("tags"), std::move(tags));
+
+  std::unique_ptr<TinyJSON::TJValue> cloned(object.clone());
+  const tjstring expected = TJCHARPREFIX("{\"name\":\"hello\",\"long\":\"") + long_text + TJCHARPREFIX("\",\"\":1,\"tags\":[\"x\"]}");
+  ASSERT_TRUE(tjchar_equal(expected.c_str(), object.dump(TinyJSON::formatting::minify)));
+  ASSERT_TRUE(tjchar_equal(expected.c_str(), cloned->dump(TinyJSON::formatting::minify)));
+  ASSERT_TRUE(tjchar_equal(TJCHARPREFIX("long"), object.at(1)->name()));
 }
 
 #endif // TJ_USE_CHAR != 1

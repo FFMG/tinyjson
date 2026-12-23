@@ -5,16 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.13] - 2026-12-21
+## [0.2.13] - 2026-12-23
 
 ### Changed
 - Incremented version to 0.2.13.
 - Made array and object iteration $O(N)$ instead of $O(N^2)$ by advancing directly over elements while skipping comments.
 - Made `at()`, `operator[int]`, and `TJValueArray::remove_at()` $O(1)$ lookup (using a lazily built item-position table when JSON5 comments are present), and updated cached item counts/positions incrementally on insert and remove.
+- Co-allocated `TJMember` keys and `TJValueString` text inline with their owning object when created via `set_*()`, `add_string()`, copy, or clone (one allocation instead of two, with no object size increase).
 
 ### Added
 - `TJValueObject::set(key, TJValue&&)` and `TJValueArray::add(TJValue&&)` overloads to move values into objects and arrays without copying (passing a pointer or lvalue still copies).
-- Tests for comment-skipping iterators, `at()` / `remove_at()` with comments, item-count updates, large arrays/objects, and moving values into arrays/objects.
+- Tests for comment-skipping iterators, `at()` / `remove_at()` with comments, item-count updates, large arrays/objects, moving values, and inline key/string allocations (including wide characters).
 
 ## [0.2.12] - 2026-12-16
 
