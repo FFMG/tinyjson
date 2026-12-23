@@ -5,6 +5,8 @@
 #define TJ_USE_CHAR 1
 #include "../src/TinyJSON.h"
 #include "testshelper.h"
+#include <memory>
+#include <string>
 
 TEST(TestObjects, MakeSureThatEmptyStringIsKinkOfValueObject) {
   auto json = TinyJSON::TJ::parse("{}");
@@ -1268,4 +1270,162 @@ TEST(TestObjects, OperatorBracketAccess)
   ASSERT_EQ(1, (*json)["nested"]["a"].as<int>());
   
   delete json;
+}
+
+TEST(TestObjects, BuiltKeysAndStringsAreKept)
+{
+  const std::string long_key(300, 'k');
+  const std::string long_text(1000, 't');
+  TinyJSON::TJValueObject object;
+  object.set_string("", "");
+  object.set_string("name", long_text.c_str());
+  object.set_number(long_key.c_str(), 42);
+  object.set_string("a", "b");
+  ASSERT_EQ(4u, object.get_number_of_items());
+  ASSERT_STREQ("", object.at(0)->name());
+  ASSERT_STREQ("", object.get_string(""));
+  ASSERT_STREQ(long_text.c_str(), object.get_string("name"));
+  ASSERT_STREQ(long_key.c_str(), object.at(2)->name());
+  ASSERT_EQ(42, object.get_number(long_key.c_str()));
+  ASSERT_STREQ("b", object.get_string("a"));
+
+  TinyJSON::TJValueArray array;
+  array.add_string("");
+  array.add_string(long_text.c_str());
+  ASSERT_STREQ("", static_cast<const TinyJSON::TJValueString*>(array.at(0))->raw_value());
+  ASSERT_STREQ(long_text.c_str(), static_cast<const TinyJSON::TJValueString*>(array.at(1))->raw_value());
+  ASSERT_STREQ(("[\"\",\"" + long_text + "\"]").c_str(), array.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestObjects, BuiltKeysCanBeReplacedAndRemoved)
+{
+  TinyJSON::TJValueObject object;
+  object.set_string("a", "1");
+  object.set_string("b", "2");
+  object.set_string("a", "3");
+  ASSERT_STREQ("{\"a\":\"3\",\"b\":\"2\"}", object.dump(TinyJSON::formatting::minify));
+  object.pop("a");
+  ASSERT_STREQ("{\"b\":\"2\"}", object.dump(TinyJSON::formatting::minify));
+  object.set_number("a", 4);
+  ASSERT_STREQ("{\"b\":\"2\",\"a\":4}", object.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestObjects, CopiesOfBuiltValuesOutliveTheOriginal)
+{
+  TinyJSON::TJValueObject* original = new TinyJSON::TJValueObject();
+  original->set_string("name", "hello");
+  original->set_number("id", 1);
+  TinyJSON::TJValueArray tags;
+  tags.add_string("x");
+  original->set("tags", std::move(tags));
+
+  TinyJSON::TJValueObject copied(*original);
+  TinyJSON::TJValueObject assigned;
+  assigned.set_string("old", "value");
+  assigned = *original;
+  std::unique_ptr<TinyJSON::TJValue> cloned(original->clone());
+  TinyJSON::TJValueObject parent;
+  parent.set("child", original);
+  TinyJSON::TJValueArray array;
+  array.add(original);
+  delete original;
+
+  const char* expected = "{\"name\":\"hello\",\"id\":1,\"tags\":[\"x\"]}";
+  ASSERT_STREQ(expected, copied.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ(expected, assigned.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ(expected, cloned->dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ((std::string("{\"child\":") + expected + "}").c_str(), parent.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ((std::string("[") + expected + "]").c_str(), array.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestObjects, MovingABuiltStringOutOfAnObject)
+{
+  TinyJSON::TJValueObject record;
+  record.set_string("name", "hello");
+  TinyJSON::TJValueArray root;
+  root.add(std::move(*record.at(0)->value()));
+  ASSERT_STREQ("[\"hello\"]", root.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("{\"name\":\"\"}", record.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestObjects, MoveConstructAndAssignABuiltString)
+{
+  TinyJSON::TJValueArray array;
+  array.add_string("hello");
+  array.add_string("world");
+
+  TinyJSON::TJValueString moved(std::move(*static_cast<TinyJSON::TJValueString*>(array.at(0))));
+  ASSERT_STREQ("hello", moved.raw_value());
+
+  TinyJSON::TJValueString assigned("old");
+  assigned = std::move(*static_cast<TinyJSON::TJValueString*>(array.at(1)));
+  ASSERT_STREQ("world", assigned.raw_value());
+
+  ASSERT_STREQ("[\"\",\"\"]", array.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestObjects, CopyAndMoveABuiltMember)
+{
+  TinyJSON::TJValueObject object;
+  object.set_number("id", 1);
+  object.set_string("name", "hello");
+  object.set_boolean("active", true);
+
+  TinyJSON::TJMember copied(*object.at(0));
+  ASSERT_STREQ("id", copied.name());
+  ASSERT_EQ(1, copied.value()->get_number());
+
+  const TinyJSON::TJValueNumberInt number(5);
+  TinyJSON::TJMember copy_assigned("x", &number);
+  copy_assigned = *object.at(1);
+  ASSERT_STREQ("name", copy_assigned.name());
+  ASSERT_STREQ("hello", copy_assigned.value()->get_string());
+
+  TinyJSON::TJMember moved(std::move(*object.at(1)));
+  ASSERT_STREQ("name", moved.name());
+  ASSERT_STREQ("hello", moved.value()->get_string());
+
+  TinyJSON::TJMember move_assigned("x", &number);
+  move_assigned = std::move(*object.at(2));
+  ASSERT_STREQ("active", move_assigned.name());
+  ASSERT_TRUE(move_assigned.value()->is_true());
+
+  ASSERT_EQ(nullptr, object.at(1)->name());
+  ASSERT_EQ(nullptr, object.at(2)->name());
+  ASSERT_STREQ("id", object.at(0)->name());
+}
+
+TEST(TestObjects, AssignIntoBuiltStringsAndMembers)
+{
+  TinyJSON::TJValueArray array;
+  array.add_string("first");
+  array.add_string("second");
+  TinyJSON::TJValueString replacement("replaced");
+  *static_cast<TinyJSON::TJValueString*>(array.at(0)) = replacement;
+  *static_cast<TinyJSON::TJValueString*>(array.at(1)) = TinyJSON::TJValueString("moved_in");
+  ASSERT_STREQ("[\"replaced\",\"moved_in\"]", array.dump(TinyJSON::formatting::minify));
+
+  TinyJSON::TJValueObject object;
+  object.set_string("a", "1");
+  object.set_string("b", "2");
+  const TinyJSON::TJValueNumberInt num(9);
+  TinyJSON::TJMember source_copy("x", &num);
+  TinyJSON::TJMember source_move("y", &num);
+  *object.at(0) = source_copy;
+  *object.at(1) = std::move(source_move);
+  ASSERT_STREQ("x", object.at(0)->name());
+  ASSERT_EQ(9, object.at(0)->value()->get_number());
+  ASSERT_STREQ("y", object.at(1)->name());
+  ASSERT_EQ(9, object.at(1)->value()->get_number());
+}
+
+TEST(TestObjects, BuiltNullStringValues)
+{
+  TinyJSON::TJValueObject object;
+  object.set_string("empty", nullptr);
+  ASSERT_STREQ("", object.get_string("empty"));
+
+  TinyJSON::TJValueArray array;
+  array.add_string(nullptr);
+  ASSERT_STREQ("[\"\"]", array.dump(TinyJSON::formatting::minify));
 }
