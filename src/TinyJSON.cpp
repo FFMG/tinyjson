@@ -2520,6 +2520,33 @@ namespace TinyJSON
       return TJValueComment::move(result, parse_result.shared_options());
     }
 
+    static bool try_scan_unescaped_string(const TJCHAR*& p, TJCHAR quote_char, const TJCHAR*& start, unsigned int& length) noexcept
+    {
+      typedef typename std::make_unsigned<TJCHAR>::type unsigned_char_type;
+      const TJCHAR* cursor = p;
+      while (true)
+      {
+        const TJCHAR c = *cursor;
+        if (c == quote_char)
+        {
+          const auto span = static_cast<size_t>(cursor - p);
+          if (span + 1 > TJ_DEFAULT_STRING_MAX_READ_SIZE)
+          {
+            return false;
+          }
+          start = p;
+          length = static_cast<unsigned int>(span);
+          p = cursor + 1;
+          return true;
+        }
+        if (c == TJ_ESCAPE_REVERSE_SOLIDUS || static_cast<unsigned int>(static_cast<unsigned_char_type>(c)) <= 0x0D)
+        {
+          return false;
+        }
+        ++cursor;
+      }
+    }
+
     static TJCHAR* try_continue_read_string(const TJCHAR*& p, ParseResult& parse_result, TJCHAR quote_char)
     {
       int result_pos = 0;
@@ -3645,14 +3672,10 @@ namespace TinyJSON
       {
         p++;
       }
-      unsigned int length = static_cast<unsigned int>(p - start);
-      TJCHAR* key = new TJCHAR[length + 1];
-      TJHelper::copy_string(start, key, length);
-      key[length] = TJ_NULL_TERMINATOR;
+      const unsigned int length = static_cast<unsigned int>(p - start);
 
       if (!try_skip_colon(p))
       {
-        delete[] key;
         parse_result.assign_exception_message(p, "Could not locate the expected colon after the unquoted key.");
         return nullptr;
       }
@@ -3660,10 +3683,9 @@ namespace TinyJSON
       auto value = try_read_Value(p, parse_result);
       if (nullptr == value)
       {
-        delete[] key;
         return nullptr;
       }
-      return TJMember::move(key, value);
+      return TJMember::create(start, length, value);
     }
 
     /// <summary>
@@ -4027,15 +4049,18 @@ namespace TinyJSON
         TJ_CASE_START_STRING
         {
           TJCHAR quote_char = c;
-          auto string_value = try_continue_read_string(++p, parse_result, quote_char);
+          ++p;
+          const TJCHAR* string_start = nullptr;
+          unsigned int string_length = 0;
+          if (try_scan_unescaped_string(p, quote_char, string_start, string_length))
+          {
+            return TJValueString::create(string_start, string_length, parse_result.shared_options());
+          }
+          auto string_value = try_continue_read_string(p, parse_result, quote_char);
           if (nullptr == string_value)
           {
-            //  ERROR: could not read the string properly.
             return nullptr;
           }
-
-          // whave read the string
-          // no need to try and move further forward.
           return TJValueString::move(string_value, parse_result.shared_options());
         }
 
@@ -4158,20 +4183,33 @@ namespace TinyJSON
 
     static TJMember* try_read_string_and_value(const TJCHAR*& p, ParseResult& parse_result, TJCHAR quote_char)
     {
-      // first we look for the string, all the elements are supposed to have one.
-      auto string_value = try_continue_read_string(++p, parse_result, quote_char);
+      ++p;
+      const TJCHAR* key_start = nullptr;
+      unsigned int key_length = 0;
+      if (try_scan_unescaped_string(p, quote_char, key_start, key_length))
+      {
+        if (!try_skip_colon(p))
+        {
+          parse_result.assign_exception_message(p, "Could not locate the expected colon after the key value.");
+          return nullptr;
+        }
+        auto value = try_read_Value(p, parse_result);
+        if (nullptr == value)
+        {
+          return nullptr;
+        }
+        return TJMember::create(key_start, key_length, value);
+      }
+
+      auto string_value = try_continue_read_string(p, parse_result, quote_char);
       if (string_value == nullptr)
       {
-        //  ERROR: could not read the string
         return nullptr;
       }
 
-      // then we look for the colon
-      // only white spaces and the colon are allowed here.
       if (!try_skip_colon(p))
       {
         delete[] string_value;
-        //  ERROR: could not locate the expected colon after the key value
         parse_result.assign_exception_message(p, "Could not locate the expected colon after the key value.");
         return nullptr;
       }
@@ -4180,7 +4218,6 @@ namespace TinyJSON
       if (nullptr == value)
       {
         delete[] string_value;
-        //  ERROR: Could not read the value, the error was logged.
         return nullptr;
       }
       return TJMember::move(string_value, value);
@@ -4710,11 +4747,19 @@ namespace TinyJSON
       member->_value = value;
       return member;
     }
-    const auto length = TJHelper::string_length(string);
+    return create(string, TJHelper::string_length(string), value);
+  }
+
+  TJMember* TJMember::create(const TJCHAR* string, unsigned int length, TJValue* value)
+  {
     void* block = ::operator new(sizeof(TJMember) + (length + 1) * sizeof(TJCHAR));
     auto member = new (block) TJMember(nullptr, nullptr);
     auto name = reinterpret_cast<TJCHAR*>(member + 1);
-    TJHelper::copy_string(string, name, length);
+    if (length > 0)
+    {
+      std::memcpy(name, string, static_cast<size_t>(length) * sizeof(TJCHAR));
+    }
+    name[length] = TJ_NULL_TERMINATOR;
     member->_string = name;
     member->_has_inline_string = true;
     member->_value = value;
@@ -5468,11 +5513,19 @@ namespace TinyJSON
     {
       return new TJValueString(nullptr, options);
     }
-    const auto length = TJHelper::string_length(value);
+    return create(value, TJHelper::string_length(value), options);
+  }
+
+  TJValueString* TJValueString::create(const TJCHAR* value, unsigned int length, const shared_parse_options& options)
+  {
     void* block = ::operator new(sizeof(TJValueString) + (length + 1) * sizeof(TJCHAR));
     auto string = new (block) TJValueString(nullptr, options);
     auto text = reinterpret_cast<TJCHAR*>(string + 1);
-    TJHelper::copy_string(value, text, length);
+    if (length > 0)
+    {
+      std::memcpy(text, value, static_cast<size_t>(length) * sizeof(TJCHAR));
+    }
+    text[length] = TJ_NULL_TERMINATOR;
     string->_value = text;
     string->_has_inline_string = true;
     return string;
