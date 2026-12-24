@@ -15,21 +15,8 @@
 #include <string>
 #include <vector>
 
-// Everything in this file is shared by all the libraries.
-// Each adapter_*.cpp implements a class with the functions below and calls `run<Adapter>( ... )`
-//
-//   static constexpr bool can_build;                 can create a document in code
-//   void prepare(const std::string& json);           copy the source, (not measured)
-//   bool parse();                                    parse the prepared source
-//   void release();                                  free the parsed document
-//   void visit(document_statistics& statistics);     visit every key and value
-//   const char* write(bool indented);                write, valid until the next call to write( ... )
-//   std::int64_t lookup(const std::vector<std::string>& keys);  add the value of all the keys
-//   int build(int number_of_records);                create a document and free it
-//   std::string write_built(int number_of_records);  the same document as text, (not measured)
 namespace benchmarks
 {
-  // A crc32, compatible with zlib, used to verify the strings and never while measuring.
   inline std::uint32_t crc32(const char* data, std::size_t length)
   {
     std::uint32_t crc = 0xffffffffu;
@@ -44,7 +31,6 @@ namespace benchmarks
     return ~crc;
   }
 
-  // What we found when visiting a document.
   class document_statistics
   {
   public:
@@ -120,7 +106,6 @@ namespace benchmarks
       _text_bytes += length;
       if (_verify)
       {
-        // a sum does not depend on the order, some libraries sort the keys.
         _text_checksum += crc32(text, length);
       }
     }
@@ -145,8 +130,6 @@ namespace benchmarks
     std::string json;
   };
 
-  // The names and values used by the `build` scenario, the same for everybody.
-  // run_benchmarks.py has the same values to verify what was created.
   static const char* const BUILD_NAME = "A record with a name";
   static const char* const BUILD_TAGS[] = { "red", "green", "blue" };
   static constexpr double BUILD_SCORE = 1.5;
@@ -159,7 +142,6 @@ namespace benchmarks
     keys.reserve(number_of_keys);
     for (int i = 0; i < number_of_keys; ++i)
     {
-      // 7 and the sizes are co-prime, so we get every key once, but not in the document order.
       const int index = (i * 7 + 3) % number_of_keys;
       keys.push_back("property_" + std::to_string(index));
     }
@@ -251,8 +233,6 @@ namespace benchmarks
     file << content;
   }
 
-  // Write everything the library read, wrote and created.
-  // It is run_benchmarks.py that checks it, using the python json module as the reference.
   template<typename Adapter>
   void verify(const std::vector<dataset>& datasets, const std::string& directory)
   {
@@ -318,7 +298,6 @@ namespace benchmarks
     }
   }
 
-  // usage: bench_xyz [--verify=directory] [google benchmark arguments] name=file.json ...
   template<typename Adapter>
   int run(int argc, char** argv)
   {

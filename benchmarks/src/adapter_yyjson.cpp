@@ -92,7 +92,6 @@ namespace
       yyjson_mut_doc_set_root(document, root);
       for (int i = 0; i < number_of_records; ++i)
       {
-        // The values are copied, (strcpy), like all the other libraries, the names are literals.
         yyjson_mut_val* record = yyjson_mut_arr_add_obj(document, root);
         yyjson_mut_obj_add_int(document, record, "id", i);
         yyjson_mut_obj_add_strcpy(document, record, "name", benchmarks::BUILD_NAME);

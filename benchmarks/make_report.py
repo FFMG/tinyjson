@@ -56,9 +56,7 @@ SCENARIOS = {
 }
 
 
-# ---------------------------------------------------------------- the numbers
 def panels_of(scenario, results):
-  """Return (benchmark name, title, amount of work) for each panel of a scenario."""
   if "sizes" in SCENARIOS[scenario]:
     return [(f"{scenario}/{size}", title, int(size)) for size, title in SCENARIOS[scenario]["sizes"].items()]
   sizes = results["data-sizes"]
@@ -67,7 +65,6 @@ def panels_of(scenario, results):
 
 
 def speed_of(result, amount, unit):
-  """The speed per second, or None if there is no valid measure."""
   if result is None or "failed" in result:
     return None
   per_second = amount / (result["fastest-nanoseconds"] / 1e9)
@@ -95,7 +92,6 @@ def missing_text(result):
   return "n/a" if result is None else "failed"
 
 
-# ---------------------------------------------------------------- the charts
 def text(x, y, content, colour, size=12, anchor="start", weight="400"):
   return (f'<text x="{x:.1f}" y="{y:.1f}" fill="{colour}" font-size="{size}" text-anchor="{anchor}" '
           f'font-weight="{weight}">{escape(content)}</text>')
@@ -112,14 +108,12 @@ def svg_start(width, height, title, subtitle, theme):
 
 
 def bar(x, y, width, height, colour):
-  """Rounded where the data ends, square on the baseline."""
   radius = min(4, width / 2)
   return (f'<path d="M{x:.1f} {y:.1f}h{width - radius:.1f}a{radius:.1f} {radius:.1f} 0 0 1 {radius:.1f} {radius:.1f}'
           f'v{height - 2 * radius:.1f}a{radius:.1f} {radius:.1f} 0 0 1 -{radius:.1f} {radius:.1f}H{x:.1f}z" fill="{colour}"/>')
 
 
 def comparison_chart(scenario, results, libraries, theme):
-  """One panel per file, one bar per library. TinyJSON is highlighted, the order never changes."""
   details = SCENARIOS[scenario]
   panels = panels_of(scenario, results)
   columns, width, panel_width = 2, 880, 404
@@ -158,7 +152,6 @@ def comparison_chart(scenario, results, libraries, theme):
 
 
 def history_chart(scenario, results, versions, theme):
-  """One panel per file, the speed of each version of TinyJSON."""
   details = SCENARIOS[scenario]
   panels = panels_of(scenario, results)
   columns, width, panel_width, plot_height = 3, 880, 261, 104
@@ -201,7 +194,6 @@ def history_chart(scenario, results, versions, theme):
   return "\n".join(parts) + "\n"
 
 
-# ---------------------------------------------------------------- the page
 def picture(name, description):
   return (f'<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/charts/{name}-dark.svg">\n'
           f'  <img alt="{escape(description, quote=True)}" src="benchmarks/charts/{name}-light.svg">\n</picture>\n')
