@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="280" viewBox="0 0 880 280" role="img" aria-label="Build: records/s, longer is faster" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="880" height="280" rx="8" fill="#191919"/>
+<text x="24.0" y="34.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">Build: records/s, longer is faster</text>
+<text x="24.0" y="56.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Create a list of records in code, then free it. Each record has 5 properties and a nested array.</text>
+<text x="24.0" y="96.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">10 records</text>
+<text x="120.0" y="122.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
+<path d="M128.0 110.0h12.7a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#338ced"/>
+<text x="150.7" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">1.23M</text>
+<text x="120.0" y="146.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
+<path d="M128.0 134.0h10.8a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="148.8" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1.09M</text>
+<text x="120.0" y="170.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
+<path d="M128.0 158.0h125.5a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="263.5" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">9.54M</text>
+<text x="120.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
+<text x="136.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="start" font-weight="400">n/a</text>
+<text x="120.0" y="218.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
+<path d="M128.0 206.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#6f6f6f"/>
+<text x="372.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">17.5M</text>
+<line x1="128" y1="106" x2="128" y2="228" stroke="#474747"/>
+<text x="452.0" y="96.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">1,000 records</text>
+<text x="548.0" y="122.0" fill="#efefef" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
+<path d="M556.0 110.0h8.1a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#338ced"/>
+<text x="574.1" y="122.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="600">1.18M</text>
+<text x="548.0" y="146.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
+<path d="M556.0 134.0h7.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="573.9" y="146.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">1.15M</text>
+<text x="548.0" y="170.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
+<path d="M556.0 158.0h101.2a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="667.2" y="170.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">10.2M</text>
+<text x="548.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
+<text x="564.0" y="194.0" fill="#9c9c9c" font-size="12" text-anchor="start" font-weight="400">n/a</text>
+<text x="548.0" y="218.0" fill="#9c9c9c" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
+<path d="M556.0 206.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#6f6f6f"/>
+<text x="800.0" y="218.0" fill="#efefef" font-size="12" text-anchor="start" font-weight="400">23.1M</text>
+<line x1="556" y1="106" x2="556" y2="228" stroke="#474747"/>
+<text x="24.0" y="266.0" fill="#9c9c9c" font-size="11" text-anchor="start" font-weight="400">All the bars start at zero. Each panel has its own scale.</text>
+</svg>

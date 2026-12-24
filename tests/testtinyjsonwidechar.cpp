@@ -361,6 +361,10 @@ TEST(TestWideChar, BuiltKeysAndStringsAreKept)
   ASSERT_TRUE(tjchar_equal(expected.c_str(), object.dump(TinyJSON::formatting::minify)));
   ASSERT_TRUE(tjchar_equal(expected.c_str(), cloned->dump(TinyJSON::formatting::minify)));
   ASSERT_TRUE(tjchar_equal(TJCHARPREFIX("long"), object.at(1)->name()));
+
+  std::unique_ptr<TinyJSON::TJValue> parsed(TinyJSON::TJ::parse(expected.c_str()));
+  ASSERT_NE(nullptr, parsed);
+  ASSERT_TRUE(tjchar_equal(expected.c_str(), parsed->dump(TinyJSON::formatting::minify)));
 }
 
 #endif // TJ_USE_CHAR != 1

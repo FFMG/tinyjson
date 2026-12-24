@@ -787,3 +787,38 @@ TEST(TestStrings, OperatorBracketAccess)
   
   delete json;
 }
+
+TEST(TestStrings, ParsedInlineStringsAndKeysMoveCopyAndOutliveSource)
+{
+  std::string long_text(1000, 'a');
+  std::string source = "{\"\":\"empty\",\"utf8\":\"caf\xC3\xA9 \xE6\x9D\xB1\xE4\xBA\xAC\",\"long\":\"" + long_text + "\",\"escaped\":\"line1\\nline2\"}";
+  std::unique_ptr<TinyJSON::TJValue> parsed(TinyJSON::TJ::parse(source.c_str()));
+  ASSERT_NE(nullptr, parsed);
+  source.assign(source.size(), 'x');
+
+  auto& obj = static_cast<TinyJSON::TJValueObject&>(*parsed);
+  ASSERT_STREQ("empty", obj.get_string(""));
+  ASSERT_STREQ("caf\xC3\xA9 \xE6\x9D\xB1\xE4\xBA\xAC", obj.get_string("utf8"));
+  ASSERT_STREQ(long_text.c_str(), obj.get_string("long"));
+  ASSERT_STREQ("line1\nline2", obj.get_string("escaped"));
+
+  TinyJSON::TJValueArray moved_out;
+  moved_out.add(std::move(*obj.at(2)->value()));
+  ASSERT_STREQ(long_text.c_str(), moved_out.at(0)->get_string());
+  ASSERT_STREQ("", obj.get_string("long"));
+
+  TinyJSON::TJMember moved_member(std::move(*obj.at(1)));
+  ASSERT_STREQ("utf8", moved_member.name());
+  ASSERT_STREQ("caf\xC3\xA9 \xE6\x9D\xB1\xE4\xBA\xAC", moved_member.value()->get_string());
+  ASSERT_EQ(nullptr, obj.at(1)->name());
+}
+
+TEST(TestStrings, ParsedJson5UnquotedAndSingleQuotedKeys)
+{
+  std::unique_ptr<TinyJSON::TJValue> parsed(TinyJSON::TJ::parse5("{ unquoted_key: 'single', 'quoted_key': \"double\" }"));
+  ASSERT_NE(nullptr, parsed);
+  auto& obj = static_cast<TinyJSON::TJValueObject&>(*parsed);
+  ASSERT_STREQ("single", obj.get_string("unquoted_key"));
+  ASSERT_STREQ("double", obj.get_string("quoted_key"));
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse5("{ unquoted_key 'missing_colon' }"));
+}

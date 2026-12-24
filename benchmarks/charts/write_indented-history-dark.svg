@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="456" viewBox="0 0 880 456" role="img" aria-label="TinyJSON versions, write, indented: MB/s, higher is faster" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="880" height="456" rx="8" fill="#191919"/>
+<text x="24.0" y="34.0" fill="#efefef" font-size="18" text-anchor="start" font-weight="600">TinyJSON versions, write, indented: MB/s, higher is faster</text>
+<text x="24.0" y="56.0" fill="#9c9c9c" font-size="13" text-anchor="start" font-weight="400">Write a document as text, indented by 2 spaces.</text>
+<text x="24.0" y="94.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Small, 229 bytes</text>
+<line x1="24" y1="208" x2="285" y2="208" stroke="#474747"/>
+<text x="48.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="90.6" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="133.2" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="175.8" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="218.4" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="261.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="48.0" y1="162.7" x2="90.6" y2="162.9" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="90.6" y1="162.9" x2="133.2" y2="163.1" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="133.2" y1="163.1" x2="175.8" y2="162.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="175.8" y1="162.7" x2="218.4" y2="128.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="218.4" y1="128.0" x2="261.0" y2="128.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="48.0" cy="162.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="90.6" cy="162.9" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="133.2" cy="163.1" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="175.8" cy="162.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="218.4" cy="128.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="261.0" cy="128.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="48.0" y="153.7" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">285</text>
+<text x="261.0" y="119.2" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">502</text>
+<text x="309.0" y="94.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Medium, 8 KB</text>
+<line x1="309" y1="208" x2="570" y2="208" stroke="#474747"/>
+<text x="333.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="375.6" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="418.2" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="460.8" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="503.4" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="546.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="333.0" y1="140.9" x2="375.6" y2="140.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="375.6" y1="140.2" x2="418.2" y2="138.9" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="418.2" y1="138.9" x2="460.8" y2="140.5" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="460.8" y1="140.5" x2="503.4" y2="128.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="503.4" y1="128.0" x2="546.0" y2="130.4" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="333.0" cy="140.9" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="375.6" cy="140.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="418.2" cy="138.9" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="460.8" cy="140.5" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="503.4" cy="128.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="546.0" cy="130.4" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="333.0" y="131.9" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">284</text>
+<text x="546.0" y="121.4" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">329</text>
+<text x="594.0" y="94.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Twitter, 632 KB</text>
+<line x1="594" y1="208" x2="855" y2="208" stroke="#474747"/>
+<text x="618.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="660.6" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="703.2" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="745.8" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="788.4" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="831.0" y="224.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="618.0" y1="141.0" x2="660.6" y2="141.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="660.6" y1="141.7" x2="703.2" y2="139.3" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="703.2" y1="139.3" x2="745.8" y2="140.8" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="745.8" y1="140.8" x2="788.4" y2="128.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="788.4" y1="128.0" x2="831.0" y2="129.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="618.0" cy="141.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="660.6" cy="141.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="703.2" cy="139.3" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="745.8" cy="140.8" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="788.4" cy="128.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="831.0" cy="129.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="618.0" y="132.0" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">491</text>
+<text x="831.0" y="120.7" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">574</text>
+<text x="24.0" y="270.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">CITM catalog, 1.7 MB</text>
+<line x1="24" y1="384" x2="285" y2="384" stroke="#474747"/>
+<text x="48.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="90.6" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="133.2" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="175.8" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="218.4" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="261.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="48.0" y1="338.3" x2="90.6" y2="333.5" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="90.6" y1="333.5" x2="133.2" y2="341.4" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="133.2" y1="341.4" x2="175.8" y2="333.5" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="175.8" y1="333.5" x2="218.4" y2="307.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="218.4" y1="307.2" x2="261.0" y2="304.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="48.0" cy="338.3" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="90.6" cy="333.5" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="133.2" cy="341.4" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="175.8" cy="333.5" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="218.4" cy="307.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="261.0" cy="304.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="48.0" y="329.3" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">355</text>
+<text x="261.0" y="295.0" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">621</text>
+<text x="309.0" y="270.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Canada, 2.3 MB</text>
+<line x1="309" y1="384" x2="570" y2="384" stroke="#474747"/>
+<text x="333.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="375.6" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="418.2" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="460.8" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="503.4" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="546.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="333.0" y1="332.2" x2="375.6" y2="332.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="375.6" y1="332.2" x2="418.2" y2="327.1" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="418.2" y1="327.1" x2="460.8" y2="327.8" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="460.8" y1="327.8" x2="503.4" y2="309.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="503.4" y1="309.7" x2="546.0" y2="304.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="333.0" cy="332.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="375.6" cy="332.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="418.2" cy="327.1" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="460.8" cy="327.8" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="503.4" cy="309.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="546.0" cy="304.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="333.0" y="323.2" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">76.1</text>
+<text x="546.0" y="295.0" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">117</text>
+<text x="594.0" y="270.0" fill="#efefef" font-size="13" text-anchor="start" font-weight="600">Large, 25.9 MB</text>
+<line x1="594" y1="384" x2="855" y2="384" stroke="#474747"/>
+<text x="618.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.8</text>
+<text x="660.6" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.9</text>
+<text x="703.2" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.10</text>
+<text x="745.8" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.11</text>
+<text x="788.4" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.12</text>
+<text x="831.0" y="400.0" fill="#9c9c9c" font-size="11" text-anchor="middle" font-weight="400">0.2.13</text>
+<line x1="618.0" y1="340.3" x2="660.6" y2="340.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="660.6" y1="340.2" x2="703.2" y2="337.5" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="703.2" y1="337.5" x2="745.8" y2="337.2" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="745.8" y1="337.2" x2="788.4" y2="304.0" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<line x1="788.4" y1="304.0" x2="831.0" y2="305.7" stroke="#338ced" stroke-width="2" stroke-linecap="round"/>
+<circle cx="618.0" cy="340.3" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="660.6" cy="340.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="703.2" cy="337.5" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="745.8" cy="337.2" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="788.4" cy="304.0" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<circle cx="831.0" cy="305.7" r="4" fill="#338ced" stroke="#191919" stroke-width="2"/>
+<text x="618.0" y="331.3" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">87.7</text>
+<text x="831.0" y="296.7" fill="#efefef" font-size="12" text-anchor="middle" font-weight="600">157</text>
+<text x="24.0" y="442.0" fill="#9c9c9c" font-size="11" text-anchor="start" font-weight="400">All the axes start at zero. Each panel has its own scale.</text>
+</svg>

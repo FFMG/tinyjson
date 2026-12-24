@@ -1,0 +1,9 @@
+{
+  "name": "my-service",
+  "version": "1.4.2",
+  "debug": false,
+  "port": 8080,
+  "timeout": 2.5,
+  "hosts": ["alpha.example.com", "beta.example.com"],
+  "database": { "user": "app", "retries": 3, "password": null }
+}

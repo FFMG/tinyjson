@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="280" viewBox="0 0 880 280" role="img" aria-label="Lookup: lookups/s, longer is faster" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="880" height="280" rx="8" fill="#ffffff"/>
+<text x="24.0" y="34.0" fill="#191919" font-size="18" text-anchor="start" font-weight="600">Lookup: lookups/s, longer is faster</text>
+<text x="24.0" y="56.0" fill="#666666" font-size="13" text-anchor="start" font-weight="400">Find a value by its key in an object that is already parsed.</text>
+<text x="24.0" y="96.0" fill="#191919" font-size="13" text-anchor="start" font-weight="600">10 keys</text>
+<text x="120.0" y="122.0" fill="#191919" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
+<path d="M128.0 110.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#257de0"/>
+<text x="372.0" y="122.0" fill="#191919" font-size="12" text-anchor="start" font-weight="600">83.6M</text>
+<text x="120.0" y="146.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
+<path d="M128.0 134.0h114.4a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#a9a9a9"/>
+<text x="252.4" y="146.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">41.6M</text>
+<text x="120.0" y="170.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
+<path d="M128.0 158.0h110.6a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#a9a9a9"/>
+<text x="248.6" y="170.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">40.3M</text>
+<text x="120.0" y="194.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
+<path d="M128.0 182.0h125.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#a9a9a9"/>
+<text x="263.0" y="194.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">45.3M</text>
+<text x="120.0" y="218.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
+<path d="M128.0 206.0h133.5a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H128.0z" fill="#a9a9a9"/>
+<text x="271.5" y="218.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">48.3M</text>
+<line x1="128" y1="106" x2="128" y2="228" stroke="#c2c2c2"/>
+<text x="452.0" y="96.0" fill="#191919" font-size="13" text-anchor="start" font-weight="600">1,000 keys</text>
+<text x="548.0" y="122.0" fill="#191919" font-size="12" text-anchor="end" font-weight="600">TinyJSON</text>
+<path d="M556.0 110.0h234.0a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#257de0"/>
+<text x="800.0" y="122.0" fill="#191919" font-size="12" text-anchor="start" font-weight="600">45.1M</text>
+<text x="548.0" y="146.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">nlohmann/json</text>
+<path d="M556.0 134.0h57.9a4.0 4.0 0 0 1 4.0 4.0v8.0a4.0 4.0 0 0 1 -4.0 4.0H556.0z" fill="#a9a9a9"/>
+<text x="623.9" y="146.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">11.7M</text>
+<text x="548.0" y="170.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">RapidJSON</text>
+<path d="M556.0 158.0h1.5a1.5 1.5 0 0 1 1.5 1.5v13.1a1.5 1.5 0 0 1 -1.5 1.5H556.0z" fill="#a9a9a9"/>
+<text x="564.9" y="170.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">551K</text>
+<text x="548.0" y="194.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">simdjson</text>
+<path d="M556.0 182.0h1.6a1.6 1.6 0 0 1 1.6 1.6v12.7a1.6 1.6 0 0 1 -1.6 1.6H556.0z" fill="#a9a9a9"/>
+<text x="565.3" y="194.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">623K</text>
+<text x="548.0" y="218.0" fill="#666666" font-size="12" text-anchor="end" font-weight="400">yyjson</text>
+<path d="M556.0 206.0h1.6a1.6 1.6 0 0 1 1.6 1.6v12.7a1.6 1.6 0 0 1 -1.6 1.6H556.0z" fill="#a9a9a9"/>
+<text x="565.3" y="218.0" fill="#191919" font-size="12" text-anchor="start" font-weight="400">618K</text>
+<line x1="556" y1="106" x2="556" y2="228" stroke="#c2c2c2"/>
+<text x="24.0" y="266.0" fill="#666666" font-size="11" text-anchor="start" font-weight="400">All the bars start at zero. Each panel has its own scale.</text>
+</svg>

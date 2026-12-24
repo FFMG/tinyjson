@@ -9,7 +9,7 @@ A lightweight and lightning-fast C++ JSON & JSON5 parser designed for high perfo
 * Zero-dependency: Easy to integrate into any C++ project.
 * Atomic file saving: Guarantees data integrity by using a temporary file before overwriting.
 * Minimal memory overhead: Ideal for resource-constrained environments.
-* High-performance parsing: Benchmarked for speed against other leading parsers.
+* Benchmarked: See how it [compares with other parsers](BENCHMARKS.md), including where it is slower.
 * Simple API: Intuitive and easy to use.
 
 ## Contents
@@ -857,7 +857,7 @@ The whole number ranges are +9223372036854775807 and -9223372036854775806
 * [x] Make sure that all the code follow our own coding standards.
 * [] Update comments
 * [x] Finish documentation how to use the code.
-* [] Run/Create some benchmark tests, make sure they are up to date.
+* [x] Run/Create some [benchmark tests](BENCHMARKS.md), make sure they are up to date.
 * [x] Arrays
 * [x] Objects
 * [x] Values
