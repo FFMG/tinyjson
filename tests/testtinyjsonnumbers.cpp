@@ -942,3 +942,76 @@ TEST(TestNumbers, Issue1_NoWarningWhenNumberFitsWithinPrecision)
 
   delete json;
 }
+
+TEST(TestNumbers, NineteenAndTwentyDigitBoundaries)
+{
+  auto json = TinyJSON::TJ::parse(R"([ 9999999999999999999, 18446744073709551615, 18446744073709551616, -9223372036854775808, 9223372036854775807 ])");
+  ASSERT_NE(nullptr, json);
+  auto* arr = dynamic_cast<TinyJSON::TJValueArray*>(json);
+  ASSERT_NE(nullptr, arr);
+  ASSERT_EQ(5u, arr->get_number_of_items());
+
+  EXPECT_STREQ("9999999999999999999", arr->at(0)->dump(TinyJSON::formatting::minify));
+  EXPECT_STREQ("18446744073709551615", arr->at(1)->dump(TinyJSON::formatting::minify));
+  EXPECT_STREQ("1.844674407370955161e+19", arr->at(2)->dump(TinyJSON::formatting::minify));
+  EXPECT_EQ(LLONG_MIN, arr->at(3)->get_number());
+  EXPECT_EQ(LLONG_MAX, arr->at(4)->get_number());
+
+  delete json;
+}
+
+TEST(TestNumbers, FractionTrailingZerosAndSpaces)
+{
+  auto json = TinyJSON::TJ::parse(R"([ 42.1200000000 , 42.0000000000 , 0.000120000 , 1e2 ])");
+  ASSERT_NE(nullptr, json);
+  auto* arr = dynamic_cast<TinyJSON::TJValueArray*>(json);
+  ASSERT_NE(nullptr, arr);
+  ASSERT_EQ(4u, arr->get_number_of_items());
+
+  EXPECT_STREQ("42.12", arr->at(0)->dump(TinyJSON::formatting::minify));
+  EXPECT_STREQ("42", arr->at(1)->dump(TinyJSON::formatting::minify));
+  EXPECT_STREQ("0.00012", arr->at(2)->dump(TinyJSON::formatting::minify));
+  EXPECT_EQ(100, arr->at(3)->get_number());
+
+  delete json;
+
+  EXPECT_EQ(nullptr, TinyJSON::TJ::parse("[ 12.3 4 ]"));
+  EXPECT_EQ(nullptr, TinyJSON::TJ::parse("[ 1e2 3 ]"));
+  EXPECT_EQ(nullptr, TinyJSON::TJ::parse("[ 12. ]"));
+  EXPECT_EQ(nullptr, TinyJSON::TJ::parse5("[ 0x ]"));
+}
+
+TEST(TestNumbers, LargeNumericArrayRoundTrip)
+{
+  const int count = 50000;
+  std::string source = "[";
+  source.reserve(count * 12);
+  for (int i = 0; i < count; ++i)
+  {
+    if (i > 0)
+    {
+      source += ',';
+    }
+    if (i % 2 == 0)
+    {
+      source += std::to_string(i - 25000);
+    }
+    else
+    {
+      source += std::to_string(i) + ".25";
+    }
+  }
+  source += ']';
+
+  auto json = TinyJSON::TJ::parse(source.c_str());
+  ASSERT_NE(nullptr, json);
+  auto* arr = dynamic_cast<TinyJSON::TJValueArray*>(json);
+  ASSERT_NE(nullptr, arr);
+  ASSERT_EQ(static_cast<unsigned int>(count), arr->get_number_of_items());
+  EXPECT_EQ(-25000, arr->at(0)->get_number());
+  EXPECT_DOUBLE_EQ(1.25, arr->at(1)->get_float<double>());
+  EXPECT_EQ(24998, arr->at(count - 2)->get_number());
+  EXPECT_DOUBLE_EQ(49999.25, arr->at(count - 1)->get_float<double>());
+
+  delete json;
+}

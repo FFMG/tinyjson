@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made array and object iteration $O(N)$ instead of $O(N^2)$ by advancing directly over elements while skipping comments.
 - Made `at()`, `operator[int]`, and `TJValueArray::remove_at()` $O(1)$ lookup (using a lazily built item-position table when JSON5 comments are present), and updated cached item counts/positions incrementally on insert and remove.
 - Co-allocated `TJMember` keys and `TJValueString` text inline with their owning object when created via `set_*()`, `add_string()`, copy, or clone (one allocation instead of two, with no object size increase).
+- Eliminated temporary heap allocations when parsing numbers and hexadecimal literals, and added a fast path for up to 19-digit numbers.
 
 ### Added
 - `TJValueObject::set(key, TJValue&&)` and `TJValueArray::add(TJValue&&)` overloads to move values into objects and arrays without copying (passing a pointer or lvalue still copies).
