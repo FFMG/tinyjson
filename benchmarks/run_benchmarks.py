@@ -36,8 +36,6 @@ VISUAL_STUDIO_CMAKE = Path(
   r"C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions"
   r"\Microsoft\CMake\CMake\bin\cmake.exe")
 
-# The other libraries, the key is the name of the executable, (bench_xyz).
-# The repository is used to find the version in the CMakeLists.txt
 LIBRARIES = {
   "nlohmann": {"name": "nlohmann/json", "repository": "nlohmann/json"},
   "rapidjson": {"name": "RapidJSON", "repository": "Tencent/rapidjson"},
@@ -48,7 +46,6 @@ LIBRARIES = {
 DATA_URL = ("https://raw.githubusercontent.com/miloyip/nativejson-benchmark/"
             "478d5727c2a4048e835a29c65adecc7d795360d5/data/")
 
-# The files we download, they are always verified.
 DOWNLOADS = {
   "twitter": "a08b769f32b95f426cbc3abafcec65c1a19d3eb544d4ddf320eae142c99efc5d",
   "citm_catalog": "a73e7a883f6ea8de113dff59702975e60119b4b58d451d518a929f31c92e2059",
@@ -58,7 +55,6 @@ DOWNLOADS = {
 DATASETS = ["small", "medium", "twitter", "citm_catalog", "canada", "large"]
 LARGE_NUMBER_OF_RECORDS = 80000
 
-# Must be the same as in src/runner.h
 LOOKUP_SIZES = [10, 1000]
 BUILD_SIZES = [10, 1000]
 
@@ -76,9 +72,7 @@ def find_cmake():
   sys.exit("Could not find CMake, please add it to your PATH.")
 
 
-# ---------------------------------------------------------------- the data
 def create_large():
-  """The same random seed always gives the same file."""
   generator = random.Random(20240607)
   words = ("alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
            "november oscar papa quebec romeo sierra tango caf\u00e9 na\u00efve \u6771\u4eac").split()
@@ -124,14 +118,12 @@ def prepare_data():
   return files
 
 
-# ---------------------------------------------------------------- the build
 def read_version(source):
   match = re.search(r'TJ_VERSION_STRING\[\]\s*=\s*"([^"]+)"', source)
   return match.group(1) if match else None
 
 
 def extract_versions(versions):
-  """Get the code of each version, the working directory is never changed."""
   directories = {}
   for version, reference in versions.items():
     directory = WORK / "sources" / version
@@ -164,7 +156,6 @@ def find_executable(build_directory, name):
 
 
 def library_versions():
-  """Get the versions from the CMakeLists.txt, so they are only in one place."""
   content = (HERE / "CMakeLists.txt").read_text(encoding="utf-8")
   versions = {}
   for key, library in LIBRARIES.items():
@@ -174,7 +165,6 @@ def library_versions():
   return versions
 
 
-# ---------------------------------------------------------------- the verification
 def add_statistics(value, result):
   if isinstance(value, dict):
     result["objects"] += 1
@@ -214,7 +204,6 @@ def get_statistics(value):
 
 
 def find_difference(expected, actual, path="$"):
-  """Return the first difference between the two values, or None if they are the same."""
   if isinstance(expected, bool) or isinstance(actual, bool) or expected is None or isinstance(expected, str):
     return None if expected is actual or (type(expected) is type(actual) and expected == actual) \
       else f"{path}: expected {expected!r} but got {actual!r}"
@@ -251,7 +240,6 @@ def expected_build(number_of_records):
 
 
 def verify(executable, files, references):
-  """Return the benchmarks that failed and why, those will never be published as a time."""
   directory = WORK / "verify" / executable.stem
   shutil.rmtree(directory, ignore_errors=True)
   directory.mkdir(parents=True)
@@ -285,15 +273,12 @@ def verify(executable, files, references):
   return failures
 
 
-# ---------------------------------------------------------------- the measures
 def run_once(executable, files, minimum_time):
   output = WORK / "output.json"
-  # a higher priority so that we are less likely to be interrupted by other applications.
   flags = subprocess.HIGH_PRIORITY_CLASS if os.name == "nt" else 0
   subprocess.run([str(executable), f"--benchmark_min_time={minimum_time}", f"--benchmark_out={output}",
                   "--benchmark_out_format=json"] + [f"{name}={path}" for name, path in files.items()],
                  check=True, stdout=subprocess.DEVNULL, creationflags=flags)
-  # We only keep the times, google benchmark also saves the name of the computer and the path.
   units = {"ns": 1, "us": 1e3, "ms": 1e6, "s": 1e9}
   content = json.loads(output.read_text(encoding="utf-8"))
   output.unlink()
@@ -302,8 +287,6 @@ def run_once(executable, files, minimum_time):
 
 
 def measure(executables, files, rounds, minimum_time):
-  """Every round runs all the libraries, in a different order.
-  If the computer slows down for a while then it does so for everybody."""
   times = {key: {} for key in executables}
   for current in range(rounds):
     keys = list(executables)
@@ -316,8 +299,6 @@ def measure(executables, files, rounds, minimum_time):
 
 
 def summarise(times, failures):
-  """Keep the fastest round: other applications can only make a round slower, never faster.
-  The variation is between the 3 fastest rounds, if they do not agree then we cannot trust the fastest."""
   result = {}
   for name in sorted(set(times) | set(failures)):
     if name in failures:
@@ -330,7 +311,6 @@ def summarise(times, failures):
   return result
 
 
-# ---------------------------------------------------------------- the environment
 def cpu_name():
   if os.name == "nt":
     import winreg

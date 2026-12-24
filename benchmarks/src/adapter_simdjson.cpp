@@ -7,12 +7,9 @@
 
 namespace
 {
-  // The DOM api, as the other libraries also create a document we can keep.
-  // The `On-Demand` api is usually faster, but it does not create a document.
   class simdjson_adapter
   {
   public:
-    // the documents are read only.
     static constexpr bool can_build = false;
 
     void prepare(const std::string& json)
@@ -27,7 +24,6 @@ namespace
 
     void release()
     {
-      // The memory belongs to the parser and is used again, as recommended by the documentation.
     }
 
     void visit(benchmarks::document_statistics& statistics) const

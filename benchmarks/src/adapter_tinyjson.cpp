@@ -11,7 +11,6 @@
 
 namespace
 {
-  // Since 0.2.13 values can be moved into an array or an object, older versions can only copy them.
   template<typename Array, typename = void>
   struct can_move_values : std::false_type
   {
@@ -36,7 +35,6 @@ namespace
     root.add(&record);
   }
 
-  // The same code is used for all the versions of TinyJSON.
   class tinyjson_adapter
   {
   public:
@@ -94,7 +92,6 @@ namespace
     }
 
   private:
-    // The nested values are moved in when the version allows it, otherwise they are copied.
     static void add_records(TinyJSON::TJValueArray& root, int number_of_records)
     {
       for (int i = 0; i < number_of_records; ++i)

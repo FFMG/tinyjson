@@ -94,7 +94,6 @@ namespace
         {
           tags.PushBack(rapidjson::Value(tag, allocator), allocator);
         }
-        // The values are copied, like all the other libraries, the names are literals.
         rapidjson::Value record(rapidjson::kObjectType);
         record.AddMember("id", i, allocator);
         record.AddMember("name", rapidjson::Value(benchmarks::BUILD_NAME, allocator), allocator);
