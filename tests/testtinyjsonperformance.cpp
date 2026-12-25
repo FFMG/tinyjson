@@ -994,6 +994,140 @@ TEST(TestPerformanceP11, ParsedSmallAndLargeArraysAndErrors)
   ASSERT_EQ(nullptr, TinyJSON::TJ::parse("[1, 2, 3, 4, 5, 6, 7, 8 9]"));
 }
 
+TEST(TestPerformanceP12, InlineSmallObjectMoveCopyAndReuse)
+{
+  // Build an 8-key inline object (at the exact inline/hash boundary).
+  TinyJSON::TJValueObject src;
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "k" + std::to_string(i);
+    src.set_number(key.c_str(), i * 10);
+  }
+  ASSERT_EQ(8u, src.get_number_of_items());
+
+  // Move-construct from inline storage, then reuse the moved-from object.
+  TinyJSON::TJValueObject moved(std::move(src));
+  ASSERT_EQ(0u, src.get_number_of_items());
+  ASSERT_EQ(8u, moved.get_number_of_items());
+
+  src.set_number("fresh", 777);
+  ASSERT_EQ(1u, src.get_number_of_items());
+  ASSERT_EQ(777, src.get_number("fresh"));
+
+  for (int i = 0; i < 8; ++i)
+  {
+    const std::string key = "k" + std::to_string(i);
+    const std::string upper_key = "K" + std::to_string(i);
+    ASSERT_EQ(i * 10, moved.get_number(key.c_str(), true));
+    ASSERT_EQ(i * 10, moved.get_number(upper_key.c_str(), false));
+  }
+
+  // Move-assign inline -> heap and heap -> inline.
+  TinyJSON::TJValueObject heap_obj;
+  for (int i = 0; i < 20; ++i)
+  {
+    const std::string key = "h" + std::to_string(i);
+    heap_obj.set_number(key.c_str(), i);
+  }
+  // Build lazy CI table on heap_obj before moving.
+  ASSERT_EQ(19, heap_obj.get_number("H19", false));
+
+  // Inline -> heap target
+  heap_obj = std::move(moved);
+  ASSERT_EQ(8u, heap_obj.get_number_of_items());
+  ASSERT_EQ(0u, moved.get_number_of_items());
+  ASSERT_EQ(70, heap_obj.get_number("k7", true));
+  ASSERT_EQ(70, heap_obj.get_number("K7", false));
+
+  // Grow moved to heap + CI table, then move-assign heap -> inline target.
+  for (int i = 0; i < 15; ++i)
+  {
+    const std::string key = "m" + std::to_string(i);
+    moved.set_number(key.c_str(), i + 100);
+  }
+  ASSERT_EQ(114, moved.get_number("M14", false));
+
+  heap_obj = std::move(moved);
+  ASSERT_EQ(15u, heap_obj.get_number_of_items());
+  ASSERT_EQ(0u, moved.get_number_of_items());
+  ASSERT_EQ(114, heap_obj.get_number("m14", true));
+  ASSERT_EQ(114, heap_obj.get_number("M14", false));
+}
+
+TEST(TestPerformanceP12, HeapObjectCloneAndCopyPreserveHashAndOrder)
+{
+  TinyJSON::TJValueObject obj;
+  for (int i = 0; i < 50; ++i)
+  {
+    const std::string key = "Field_" + std::to_string(i);
+    obj.set_number(key.c_str(), i);
+  }
+
+  TinyJSON::TJValueObject copied(obj);
+  TinyJSON::TJValueObject assigned;
+  assigned.set_number("small", 1);
+  assigned = copied;
+
+  TinyJSON::TJValue* cloned = obj.clone();
+  ASSERT_NE(nullptr, cloned);
+  const auto* cloned_obj = dynamic_cast<const TinyJSON::TJValueObject*>(cloned);
+  ASSERT_NE(nullptr, cloned_obj);
+
+  ASSERT_EQ(50u, copied.get_number_of_items());
+  ASSERT_EQ(50u, assigned.get_number_of_items());
+  ASSERT_EQ(50u, cloned_obj->get_number_of_items());
+
+  for (int i = 0; i < 50; ++i)
+  {
+    const std::string key = "Field_" + std::to_string(i);
+    const std::string lower = "field_" + std::to_string(i);
+    ASSERT_STREQ(key.c_str(), assigned.at(i)->name());
+    ASSERT_EQ(i, assigned.get_number(key.c_str(), true));
+    ASSERT_EQ(i, assigned.get_number(lower.c_str(), false));
+    ASSERT_EQ(i, cloned_obj->get_number(key.c_str(), true));
+    ASSERT_EQ(i, cloned_obj->get_number(lower.c_str(), false));
+  }
+  delete cloned;
+}
+
+TEST(TestPerformanceP12, ParsedSmallAndLargeObjectsAndErrors)
+{
+  // Parse small nested objects (inline path) and a larger object (heap + hash path) with a duplicate key.
+  std::string json = "{";
+  for (int i = 0; i < 12; ++i)
+  {
+    json += "\"k" + std::to_string(i) + "\":{\"a\":1,\"b\":2},";
+  }
+  json += "\"k0\":{\"a\":99,\"b\":100}}";
+
+  int trace_count = 0;
+  TinyJSON::parse_options opts = {};
+  opts.callback_function = [&trace_count](TinyJSON::parse_options::message_type type, const char*, int, int)
+  {
+    if (type == TinyJSON::parse_options::message_type::trace)
+    {
+      ++trace_count;
+    }
+  };
+
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse(json.c_str(), opts);
+  ASSERT_NE(nullptr, root);
+  ASSERT_EQ(1, trace_count);
+  const auto* obj = dynamic_cast<const TinyJSON::TJValueObject*>(root);
+  ASSERT_NE(nullptr, obj);
+  ASSERT_EQ(12u, obj->get_number_of_items());
+  const auto* k0 = dynamic_cast<const TinyJSON::TJValueObject*>(obj->try_get_value("k0"));
+  ASSERT_NE(nullptr, k0);
+  ASSERT_EQ(99, k0->get_number("a"));
+  ASSERT_EQ(100, k0->get_number("b"));
+  delete root;
+
+  // Malformed objects (inline and heap counts) must fail cleanly without leaking.
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse("{\"a\":1,\"b\":}"));
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse("{\"k0\":0,\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":}"));
+}
+
+
 
 
 

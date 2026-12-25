@@ -114,9 +114,6 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
 #define TJDICTIONARY std::vector<TJMember*>
 #define TJLIST std::vector<TJValue*>
-#else
-class TJDictionary;
-#define TJDICTIONARY TJDictionary
 #endif
  
   // optional class
@@ -1696,6 +1693,7 @@ class TJDictionary;
 
     TJValue* internal_move() override;
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// Move the value ownership to the members.
     /// The caller will _not_ delete!
@@ -1705,6 +1703,9 @@ class TJDictionary;
     static TJValueObject* move(TJDICTIONARY*& members);
     static TJValueObject* move(TJDICTIONARY*& members, const parse_options& options);
     static TJValueObject* move(TJDICTIONARY*& members, const shared_parse_options& options);
+#else
+    bool set_or_replace_member(TJMember* member);
+#endif
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
@@ -1726,8 +1727,38 @@ class TJDictionary;
       set_floats<V>(key, values);
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     // All the key value pairs in this object.
     TJDICTIONARY* _members;
+#else
+    enum : unsigned int
+    {
+      TJ_OBJECT_INLINE_CAPACITY = 8u,
+      TJ_OBJECT_HASH_EMPTY = 0xFFFFFFFFu
+    };
+
+    TJMember** _members;
+    unsigned int* _hash_table_cs;
+    mutable unsigned int* _hash_table_ci;
+    unsigned int _member_count;
+    unsigned int _member_capacity;
+    unsigned int _hash_capacity_cs;
+    unsigned int _hash_count_cs;
+    mutable unsigned int _hash_capacity_ci;
+    mutable unsigned int _hash_count_ci;
+    TJMember* _inline_members[TJ_OBJECT_INLINE_CAPACITY];
+
+    void grow_members();
+    void reserve_members(unsigned int required_capacity);
+    void free_hash_table_ci() const;
+    void allocate_and_build_hash_table_cs(unsigned int new_capacity);
+    void rebuild_hash_table_cs();
+    void insert_hash_cs(const TJCHAR* key, unsigned int value_index);
+    void allocate_and_build_hash_table_ci(unsigned int new_capacity) const;
+    void insert_hash_ci(const TJCHAR* key, unsigned int value_index);
+    unsigned int find_index_cs(const TJCHAR* key) const;
+    unsigned int find_index_ci(const TJCHAR* key) const;
+#endif
 
     void move_member_to_members(TJMember* member);
     void free_members();

@@ -798,523 +798,80 @@ namespace TinyJSON
   }
 
 #if TJ_INCLUDE_STDVECTOR != 1
-  ///////////////////////////////////////
-  /// Protected Dictionary class.
-  class TJDictionary
+  static inline TJCHAR tj_fast_tolower(TJCHAR c) noexcept
   {
-  private:
-    static constexpr unsigned int TJ_HASH_EMPTY = 0xFFFFFFFFu;
-    static constexpr unsigned int TJ_DICT_INITIAL_CAPACITY = 8u;
-    static constexpr unsigned int TJ_DICT_HASH_THRESHOLD = 8u;
+    return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
+      ? static_cast<TJCHAR>(c + ('a' - 'A'))
+      : c;
+  }
 
-  public:
-    TJDictionary()
-      :
-      _values(nullptr),
-      _hash_table_cs(nullptr),
-      _hash_table_ci(nullptr),
-      _number_of_items(0),
-      _capacity(TJ_DICT_INITIAL_CAPACITY),
-      _hash_capacity_cs(0),
-      _hash_count_cs(0),
-      _hash_capacity_ci(0),
-      _hash_count_ci(0)
+  static bool tj_keys_equal_cs(const TJCHAR* s1, const TJCHAR* s2) noexcept
+  {
+#if TJ_USE_CHAR == 1
+    return std::strcmp(s1, s2) == 0;
+#else
+    while (*s1 == *s2)
     {
-    }
-
-    virtual ~TJDictionary()
-    {
-      clean();
-    }
-
-    /// <summary>
-    /// Remove a value by its case-sensitive key.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <returns></returns>
-    bool pop(const TJCHAR* key)
-    {
-      if (nullptr == key || nullptr == _values || _number_of_items == 0)
+      if (*s1 == TJ_NULL_TERMINATOR)
       {
-        return false;
-      }
-
-      const unsigned int value_index = find_index_cs(key);
-      if (value_index == TJ_HASH_EMPTY)
-      {
-        return false;
-      }
-
-      // Delete the removed member and shift the remaining pointers to preserve insertion order.
-      delete _values[value_index];
-      if (value_index + 1 < _number_of_items)
-      {
-        memmove(
-          &_values[value_index],
-          &_values[value_index + 1],
-          (_number_of_items - value_index - 1) * sizeof(TJMember*));
-      }
-      --_number_of_items;
-
-      // Invalidate the lazy case-insensitive index if it was built.
-      free_hash_table_ci();
-
-      // Rebuild the case-sensitive hash table in place so all shifted indices stay exact.
-      if (nullptr != _hash_table_cs)
-      {
-        rebuild_hash_table_cs();
-      }
-      return true;
-    }
-
-    /// <summary>
-    /// Initialise the backing storage.
-    /// We only do it when needed.
-    /// </summary>
-    void initialise()
-    {
-      _values = new TJMember * [_capacity];
-      _number_of_items = 0;
-    }
-
-    /// <summary>
-    /// Set a value in our dictionary, if the value exists (by name)
-    /// we will replace the old value with the new value.
-    /// </summary>
-    void set(TJMember* value, const parse_options& options)
-    {
-      if (set_or_replace(value))
-      {
-        options.callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
-      }
-    }
-
-    /// <summary>
-    /// Set a value in our dictionary, if the value exists (by name)
-    /// we will replace the old value with the new value.
-    /// </summary>
-    /// <returns>True if an existing value was replaced.</returns>
-    bool set_or_replace(TJMember* value)
-    {
-      if (nullptr == _values)
-      {
-        initialise();
-      }
-
-      const TJCHAR* key = value->name();
-      if (nullptr == key)
-      {
-        if (_number_of_items == _capacity)
-        {
-          grow_values();
-        }
-        _values[_number_of_items++] = value;
-        return false;
-      }
-
-      // Check if the key already exists; if it does, replace the member in place.
-      const unsigned int existing_index = find_index_cs(key);
-      if (existing_index != TJ_HASH_EMPTY)
-      {
-        if (_values[existing_index] != value)
-        {
-          delete _values[existing_index];
-          _values[existing_index] = value;
-        }
         return true;
       }
-
-      // Append the new member while preserving insertion order.
-      if (_number_of_items == _capacity)
-      {
-        grow_values();
-      }
-      const unsigned int value_index = _number_of_items++;
-      _values[value_index] = value;
-
-      // Maintain the case-sensitive hash table once we exceed the small-object threshold.
-      if (nullptr != _hash_table_cs)
-      {
-        insert_hash_cs(key, value_index);
-      }
-      else if (_number_of_items > TJ_DICT_HASH_THRESHOLD)
-      {
-        allocate_and_build_hash_table_cs(TJ_DICT_HASH_THRESHOLD << 1);
-      }
-
-      // Only maintain the case-insensitive hash table if it has already been lazily created.
-      if (nullptr != _hash_table_ci)
-      {
-        insert_hash_ci(key, value_index);
-      }
-      return false;
+      ++s1;
+      ++s2;
     }
-
-    /// <summary>
-    /// Get the size of the array (not the capacity).
-    /// </summary>
-    /// <returns></returns>
-    unsigned int size() const
-    {
-      return _number_of_items;
-    }
-
-    /// <summary>
-    /// Get a value at an index.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    TJMember* at(unsigned int index) const
-    {
-      return index < _number_of_items ? _values[index] : nullptr;
-    }
-
-    /// <summary>
-    /// Find a single value by key.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="case_sensitive"></param>
-    /// <returns></returns>
-    TJMember* at(const TJCHAR* key, bool case_sensitive) const
-    {
-      if (nullptr == key || nullptr == _values || _number_of_items == 0)
-      {
-        return nullptr;
-      }
-
-      const unsigned int index = case_sensitive ? find_index_cs(key) : find_index_ci(key);
-      return index != TJ_HASH_EMPTY ? _values[index] : nullptr;
-    }
-
-  private:
-    /// <summary>
-    /// The pointers we will take ownership of, stored in insertion order.
-    /// </summary>
-    TJMember** _values;
-
-    /// <summary>
-    /// Open-addressing hash table storing indices into _values for case-sensitive lookups.
-    /// Allocated lazily once the object grows past TJ_DICT_HASH_THRESHOLD.
-    /// </summary>
-    unsigned int* _hash_table_cs;
-
-    /// <summary>
-    /// Open-addressing hash table storing indices into _values for case-insensitive lookups.
-    /// Allocated lazily on the first case-insensitive lookup past TJ_DICT_HASH_THRESHOLD.
-    /// </summary>
-    mutable unsigned int* _hash_table_ci;
-
-    /// <summary>
-    /// The number of items in the array.
-    /// </summary>
-    unsigned int _number_of_items;
-
-    /// <summary>
-    /// The capacity of the _values array.
-    /// </summary>
-    unsigned int _capacity;
-
-    /// <summary>
-    /// Power-of-two capacity and entry count of _hash_table_cs.
-    /// </summary>
-    unsigned int _hash_capacity_cs;
-    unsigned int _hash_count_cs;
-
-    /// <summary>
-    /// Power-of-two capacity and entry count of _hash_table_ci.
-    /// </summary>
-    mutable unsigned int _hash_capacity_ci;
-    mutable unsigned int _hash_count_ci;
-
-    static inline TJCHAR fast_tolower(TJCHAR c) noexcept
-    {
-      return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
-        ? static_cast<TJCHAR>(c + ('a' - 'A'))
-        : c;
-    }
-
-    static bool keys_equal_cs(const TJCHAR* s1, const TJCHAR* s2) noexcept
-    {
-#if TJ_USE_CHAR == 1
-      return std::strcmp(s1, s2) == 0;
-#else
-      while (*s1 == *s2)
-      {
-        if (*s1 == TJ_NULL_TERMINATOR)
-        {
-          return true;
-        }
-        ++s1;
-        ++s2;
-      }
-      return false;
+    return false;
 #endif
-    }
+  }
 
-    static bool keys_equal_ci(const TJCHAR* s1, const TJCHAR* s2) noexcept
+  static bool tj_keys_equal_ci(const TJCHAR* s1, const TJCHAR* s2) noexcept
+  {
+    while (tj_fast_tolower(*s1) == tj_fast_tolower(*s2))
     {
-      while (fast_tolower(*s1) == fast_tolower(*s2))
+      if (*s1 == TJ_NULL_TERMINATOR)
       {
-        if (*s1 == TJ_NULL_TERMINATOR)
-        {
-          return true;
-        }
-        ++s1;
-        ++s2;
+        return true;
       }
-      return false;
+      ++s1;
+      ++s2;
     }
+    return false;
+  }
 
-    static size_t hash_key_cs(const TJCHAR* key) noexcept
+  static size_t tj_hash_key_cs(const TJCHAR* key) noexcept
+  {
+    typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+    unsigned long long hash = 14695981039346656037ULL;
+    while (*key != TJ_NULL_TERMINATOR)
     {
-      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
-      unsigned long long hash = 14695981039346656037ULL;
-      while (*key != TJ_NULL_TERMINATOR)
-      {
-        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(*key));
-        hash *= 1099511628211ULL;
-        ++key;
-      }
-      return static_cast<size_t>(hash);
+      hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(*key));
+      hash *= 1099511628211ULL;
+      ++key;
     }
+    return static_cast<size_t>(hash);
+  }
 
-    static size_t hash_key_ci(const TJCHAR* key) noexcept
+  static size_t tj_hash_key_ci(const TJCHAR* key) noexcept
+  {
+    typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+    unsigned long long hash = 14695981039346656037ULL;
+    while (*key != TJ_NULL_TERMINATOR)
     {
-      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
-      unsigned long long hash = 14695981039346656037ULL;
-      while (*key != TJ_NULL_TERMINATOR)
-      {
-        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(fast_tolower(*key)));
-        hash *= 1099511628211ULL;
-        ++key;
-      }
-      return static_cast<size_t>(hash);
+      hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(tj_fast_tolower(*key)));
+      hash *= 1099511628211ULL;
+      ++key;
     }
+    return static_cast<size_t>(hash);
+  }
 
-    static unsigned int next_power_of_two(unsigned int value) noexcept
+  static unsigned int tj_next_power_of_two(unsigned int value) noexcept
+  {
+    unsigned int cap = 16u;
+    while (cap < value)
     {
-      unsigned int cap = 16u;
-      while (cap < value)
-      {
-        cap <<= 1;
-      }
-      return cap;
+      cap <<= 1;
     }
-
-    /// <summary>
-    /// Delete all the pointers in the array and the hash tables.
-    /// </summary>
-    void clean()
-    {
-      if (nullptr != _values)
-      {
-        for (unsigned int i = 0; i < _number_of_items; ++i)
-        {
-          delete _values[i];
-        }
-        delete[] _values;
-        _values = nullptr;
-      }
-
-      if (nullptr != _hash_table_cs)
-      {
-        delete[] _hash_table_cs;
-        _hash_table_cs = nullptr;
-        _hash_capacity_cs = 0;
-        _hash_count_cs = 0;
-      }
-
-      free_hash_table_ci();
-    }
-
-    void free_hash_table_ci() const
-    {
-      if (nullptr != _hash_table_ci)
-      {
-        delete[] _hash_table_ci;
-        _hash_table_ci = nullptr;
-        _hash_capacity_ci = 0;
-        _hash_count_ci = 0;
-      }
-    }
-
-    /// <summary>
-    /// Grow the _values array by doubling its capacity.
-    /// </summary>
-    void grow_values()
-    {
-      _capacity = _capacity << 1;
-      TJASSERT(_capacity > _number_of_items);
-
-      auto temp_values = new TJMember * [_capacity];
-      memcpy(temp_values, _values, _number_of_items * sizeof(TJMember*));
-      delete[] _values;
-      _values = temp_values;
-    }
-
-    void allocate_and_build_hash_table_cs(unsigned int new_capacity)
-    {
-      delete[] _hash_table_cs;
-      _hash_capacity_cs = new_capacity;
-      _hash_table_cs = new unsigned int[_hash_capacity_cs];
-      rebuild_hash_table_cs();
-    }
-
-    void rebuild_hash_table_cs()
-    {
-      for (unsigned int i = 0; i < _hash_capacity_cs; ++i)
-      {
-        _hash_table_cs[i] = TJ_HASH_EMPTY;
-      }
-      _hash_count_cs = 0;
-      const unsigned int mask = _hash_capacity_cs - 1;
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        const TJCHAR* k = _values[i]->name();
-        if (nullptr == k)
-        {
-          continue;
-        }
-        unsigned int slot = static_cast<unsigned int>(hash_key_cs(k)) & mask;
-        while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-        {
-          slot = (slot + 1) & mask;
-        }
-        _hash_table_cs[slot] = i;
-        ++_hash_count_cs;
-      }
-    }
-
-    void insert_hash_cs(const TJCHAR* key, unsigned int value_index)
-    {
-      if ((_hash_count_cs + 1) * 10u >= _hash_capacity_cs * 7u)
-      {
-        allocate_and_build_hash_table_cs(_hash_capacity_cs << 1);
-        return;
-      }
-      const unsigned int mask = _hash_capacity_cs - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
-      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-      {
-        slot = (slot + 1) & mask;
-      }
-      _hash_table_cs[slot] = value_index;
-      ++_hash_count_cs;
-    }
-
-    void allocate_and_build_hash_table_ci(unsigned int new_capacity) const
-    {
-      delete[] _hash_table_ci;
-      _hash_capacity_ci = new_capacity;
-      _hash_table_ci = new unsigned int[_hash_capacity_ci];
-      for (unsigned int i = 0; i < _hash_capacity_ci; ++i)
-      {
-        _hash_table_ci[i] = TJ_HASH_EMPTY;
-      }
-      _hash_count_ci = 0;
-      const unsigned int mask = _hash_capacity_ci - 1;
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        const TJCHAR* k = _values[i]->name();
-        if (nullptr == k)
-        {
-          continue;
-        }
-        unsigned int slot = static_cast<unsigned int>(hash_key_ci(k)) & mask;
-        while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-        {
-          slot = (slot + 1) & mask;
-        }
-        _hash_table_ci[slot] = i;
-        ++_hash_count_ci;
-      }
-    }
-
-    void insert_hash_ci(const TJCHAR* key, unsigned int value_index)
-    {
-      if ((_hash_count_ci + 1) * 10u >= _hash_capacity_ci * 7u)
-      {
-        allocate_and_build_hash_table_ci(_hash_capacity_ci << 1);
-        return;
-      }
-      const unsigned int mask = _hash_capacity_ci - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
-      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-      {
-        slot = (slot + 1) & mask;
-      }
-      _hash_table_ci[slot] = value_index;
-      ++_hash_count_ci;
-    }
-
-    unsigned int find_index_cs(const TJCHAR* key) const
-    {
-      if (nullptr == _hash_table_cs)
-      {
-        for (unsigned int i = 0; i < _number_of_items; ++i)
-        {
-          const TJCHAR* existing_key = _values[i]->name();
-          if (nullptr != existing_key && keys_equal_cs(existing_key, key))
-          {
-            return i;
-          }
-        }
-        return TJ_HASH_EMPTY;
-      }
-
-      const unsigned int mask = _hash_capacity_cs - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
-      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-      {
-        const unsigned int idx = _hash_table_cs[slot];
-        if (keys_equal_cs(_values[idx]->name(), key))
-        {
-          return idx;
-        }
-        slot = (slot + 1) & mask;
-      }
-      return TJ_HASH_EMPTY;
-    }
-
-    unsigned int find_index_ci(const TJCHAR* key) const
-    {
-      if (nullptr == _hash_table_ci)
-      {
-        if (_number_of_items <= TJ_DICT_HASH_THRESHOLD)
-        {
-          for (unsigned int i = 0; i < _number_of_items; ++i)
-          {
-            const TJCHAR* existing_key = _values[i]->name();
-            if (nullptr != existing_key && keys_equal_ci(existing_key, key))
-            {
-              return i;
-            }
-          }
-          return TJ_HASH_EMPTY;
-        }
-        const unsigned int required_capacity = next_power_of_two((_number_of_items * 10u) / 7u + 1u);
-        allocate_and_build_hash_table_ci(required_capacity);
-      }
-
-      const unsigned int mask = _hash_capacity_ci - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
-      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-      {
-        const unsigned int idx = _hash_table_ci[slot];
-        if (keys_equal_ci(_values[idx]->name(), key))
-        {
-          return idx;
-        }
-        slot = (slot + 1) & mask;
-      }
-      return TJ_HASH_EMPTY;
-    }
-
-    // no copies.
-    TJDictionary(const TJDictionary&) = delete;
-    TJDictionary& operator=(const TJDictionary&) = delete;
-    TJDictionary& operator=(TJDictionary&&) = delete;
-  };
+    return cap;
+  }
 #endif
 
   ///////////////////////////////////////
@@ -1810,21 +1367,21 @@ namespace TinyJSON
       }
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     static void free_members(TJDICTIONARY* members)
     {
       if (members == nullptr)
       {
         return;
       }
-#if TJ_INCLUDE_STDVECTOR == 1
       for (auto var : *members)
       {
         delete var;
       }
-#endif
       delete members;
       members = nullptr;
     }
+#endif
 
 #if TJ_INCLUDE_STDVECTOR == 1
     static void free_values(TJLIST* values)
@@ -3471,6 +3028,7 @@ namespace TinyJSON
       return try_create_number_from_parts(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), parse_result.shared_options());
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// We are moving the ownership of the TJMember to the array.
     /// If the array is not created we will create it and add the value.
@@ -3488,15 +3046,9 @@ namespace TinyJSON
 
       if (nullptr == member->name())
       {
-#if TJ_INCLUDE_STDVECTOR == 1
         members->push_back(member);
-#else
-        members->set_or_replace(member);
-#endif
         return false;
       }
-
-#if TJ_INCLUDE_STDVECTOR == 1
       else
       {
         auto current = std::find_if(members->begin(), members->end(), [&](TJMember*& elem)
@@ -3512,9 +3064,6 @@ namespace TinyJSON
       }
       members->push_back(member);
       return false;
-#else
-      return members->set_or_replace(member);
-#endif
     }
 
     /// <summary>
@@ -3532,6 +3081,7 @@ namespace TinyJSON
         parse_result.raise(parse_options::message_type::trace, position, TJCHARPREFIX("Duplicate key found, overwriting."));
       }
     }
+#endif
 
     static TJMember* try_read_unquoted_string_and_value(const TJCHAR*& p, ParseResult& parse_result)
     {
@@ -3572,7 +3122,11 @@ namespace TinyJSON
       }
       //  assume no members in that object.
       bool found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
       TJDICTIONARY* members = nullptr;
+#else
+      auto* object = new TJValueObject(parse_result.shared_options());
+#endif
       bool after_string = false;
       bool waiting_for_a_string = false;
       while (*p != TJ_NULL_TERMINATOR)
@@ -3593,7 +3147,11 @@ namespace TinyJSON
           }
           else
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Unknown character.");
             return nullptr;
           }
@@ -3603,12 +3161,23 @@ namespace TinyJSON
           auto comment = try_continue_read_comment(p, parse_result);
           if (comment == nullptr)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             return nullptr;
           }
           TJCHAR* empty_key = nullptr;
           auto member = TJMember::move(empty_key, comment);
+#if TJ_INCLUDE_STDVECTOR == 1
           move_member_to_members(member, members, parse_result, p);
+#else
+          if (object->set_or_replace_member(member))
+          {
+            parse_result.raise(parse_options::message_type::trace, p, TJCHARPREFIX("Duplicate key found, overwriting."));
+          }
+#endif
           // we are NOT waiting for a string, and we are NOT after a string
           // so that we can find the next actual member or comma or end.
         }
@@ -3620,21 +3189,32 @@ namespace TinyJSON
           {
             // ERROR: unexpected end of object, there was a "," after
             //        the last string and we expected a string now, not a close "}"
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Unexpected end of object, there was a ', ' after the last string.");
             return nullptr;
           }
           p++;
 
           // we are done, we found it.
-          // we give the ownership of the members over.
+#if TJ_INCLUDE_STDVECTOR == 1
           return TJValueObject::move(members, parse_result.shared_options());
+#else
+          return object;
+#endif
 
         case TJ_ESCAPE_SINGLE_QUOTATION:
         {
           if (parse_result.options().specification != parse_options::json5_1_0_0)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Single quotes are only allowed in json5_1_0_0 specification.");
             return nullptr;
           }
@@ -3650,7 +3230,11 @@ namespace TinyJSON
           if (after_string && !found_comma)
           {
             // ERROR: expected a comma after the last element
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Expected a comma after the last element.");
             return nullptr;
           }
@@ -3668,12 +3252,23 @@ namespace TinyJSON
           if (member == nullptr)
           {
             // ERROR: There was an error reading the name and/or the value
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             return nullptr;
           }
 
           found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
           move_member_to_members(member, members, parse_result, member_start);
+#else
+          if (object->set_or_replace_member(member))
+          {
+            parse_result.raise(parse_options::message_type::trace, member_start, TJCHARPREFIX("Duplicate key found, overwriting."));
+          }
+#endif
 
           after_string = true;
           }
@@ -3683,7 +3278,11 @@ namespace TinyJSON
             if (!after_string)
             {
               // ERROR: found a comma out of order
+#if TJ_INCLUDE_STDVECTOR == 1
               free_members(members);
+#else
+              delete object;
+#endif
               parse_result.assign_exception_message(p, "Found a comma out of order.");
               return nullptr;
             }
@@ -3706,7 +3305,11 @@ namespace TinyJSON
             {
                if (after_string && !found_comma)
                {
+#if TJ_INCLUDE_STDVECTOR == 1
                  free_members(members);
+#else
+                 delete object;
+#endif
                  parse_result.assign_exception_message(p, "Expected a comma after the last element.");
                  return nullptr;
                }
@@ -3721,26 +3324,45 @@ namespace TinyJSON
                auto member = try_read_unquoted_string_and_value(p, parse_result);
                if (member == nullptr)
                {
+#if TJ_INCLUDE_STDVECTOR == 1
                  free_members(members);
+#else
+                 delete object;
+#endif
                  return nullptr;
                }
 
                found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
                move_member_to_members(member, members, parse_result, member_start);
+#else
+               if (object->set_or_replace_member(member))
+               {
+                 parse_result.raise(parse_options::message_type::trace, member_start, TJCHARPREFIX("Duplicate key found, overwriting."));
+               }
+#endif
                after_string = true;
                break;
             }
           }
 
           // ERROR: unknown character
+#if TJ_INCLUDE_STDVECTOR == 1
           free_members(members);
+#else
+          delete object;
+#endif
           parse_result.assign_exception_message(p, "Unknown character.");
           return nullptr;
         }
       }
 
       // ERROR end of the string was found and we didn't find what we needed.
+#if TJ_INCLUDE_STDVECTOR == 1
       free_members(members);
+#else
+      delete object;
+#endif
       parse_result.assign_exception_message(p, "End of the string was found and we didn't find what we needed.");
       return nullptr;
     }
@@ -4926,6 +4548,7 @@ namespace TinyJSON
   void TJValueObject::internal_set_parse_options(const shared_parse_options& options)
   {
     TJValue::internal_set_parse_options(options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr != _members)
     {
       for (unsigned int i = 0; i < _members->size(); ++i)
@@ -4937,6 +4560,16 @@ namespace TinyJSON
         }
       }
     }
+#else
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      auto m = _members[i];
+      if (nullptr != m && nullptr != m->_value)
+      {
+        m->_value->internal_set_parse_options(options);
+      }
+    }
+#endif
   }
 
   void TJValueArray::set_parse_options(const parse_options& options)
@@ -5810,6 +5443,7 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueObject
+#if TJ_INCLUDE_STDVECTOR == 1
   TJValueObject::TJValueObject() noexcept :
     TJValue(ValueType::object_type),
     TJNumberedValues(),
@@ -5839,19 +5473,11 @@ namespace TinyJSON
     if (other._members != nullptr)
     {
       _members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+      _members->reserve(other._members->size());
       for (const auto& member : *other._members)
       {
         _members->push_back(member->clone());
       }
-#else
-      auto size = other._members->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& member = other._members->at(i);
-        _members->set(member->clone(), get_parse_options());
-      }
-#endif
     }
   }
 
@@ -5873,19 +5499,11 @@ namespace TinyJSON
       if (other._members != nullptr)
       {
         _members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+        _members->reserve(other._members->size());
         for (const auto& member : *other._members)
         {
           _members->push_back(member->clone());
         }
-#else
-        auto size = other._members->size();
-        for (unsigned int i = 0; i < size; ++i)
-        {
-          const auto& member = other._members->at(i);
-          _members->set(member->clone(), get_parse_options());
-        }
-#endif
       }
     }
     return *this;
@@ -5896,168 +5514,12 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValue::operator=(std::move(other));
-      TJNumberedValues::operator=(std::move(other)),
+      TJNumberedValues::operator=(std::move(other));
       free_members();
       _members = other._members;
       other._members = nullptr;
     }
     return *this;
-  }
-
-  TJValueObject::~TJValueObject()
-  {
-    free_members();
-  }
-
-  /// <summary>
-  /// Pop a value out of the list of items
-  /// </summary>
-  /// <param name="key"></param>
-  void TJValueObject::pop(const TJCHAR* key)
-  {
-    if (nullptr == _members)
-    {
-      return;
-    }
-#if TJ_INCLUDE_STDVECTOR == 1
-    auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
-      return TJHelper::are_same(key, value->name(), true);
-      });
-    if (it != _members->end())
-    {
-      delete* it;
-      _members->erase(it);
-    }
-#else
-    _members->pop(key);
-#endif
-    TJNumberedValues::reset_number_of_items();
-  }
-
-  /// <summary>
-  /// Set the value of a string.
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_string(const TJCHAR* key, const TJCHAR* value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_string = TJValueString::create(value, _parse_options);
-    member->move_value(value_string);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value to null.
-  /// </summary>
-  /// <param name="key"></param>
-  /// <returns></returns>
-  void TJValueObject::set_null(const TJCHAR* key)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_null = new TJValueNull(_parse_options);
-    member->move_value(value_null);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a ... value
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set(const TJCHAR* key, const TJValue* value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    auto clone = value->clone();
-    member->move_value(clone);
-    move_member_to_members(member);
-  }
-
-  void TJValueObject::set(const TJCHAR* key, TJValue&& value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    auto moved = value.internal_move();
-    member->move_value(moved);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a number
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_number(const TJCHAR* key, long long value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_int = new TJValueNumberInt(value, _parse_options);
-    member->move_value(value_int);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a number
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_float(const TJCHAR* key, long double value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_number = TJHelper::try_create_number_from_float(value, _parse_options);
-    member->move_value(value_number);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value a boolean
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_boolean(const TJCHAR* key, bool value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_boolean = new TJValueBoolean(value, _parse_options);
-    member->move_value(value_boolean);
-    move_member_to_members(member);
   }
 
   TJValueObject* TJValueObject::move(TJDICTIONARY*& members)
@@ -6082,6 +5544,635 @@ namespace TinyJSON
     object->_members = members;
     members = nullptr;
     return object;
+  }
+#else
+  TJValueObject::TJValueObject() noexcept :
+    TJValue(ValueType::object_type),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const parse_options& options) :
+    TJValue(ValueType::object_type, options),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const shared_parse_options& options) noexcept :
+    TJValue(ValueType::object_type, options),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const TJValueObject& other) :
+    TJValue(other),
+    TJNumberedValues(other),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+    if (other._member_count > 0)
+    {
+      reserve_members(other._member_count);
+      for (unsigned int i = 0; i < other._member_count; ++i)
+      {
+        _members[i] = other._members[i]->clone();
+      }
+      _member_count = other._member_count;
+      if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+      {
+        const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+        allocate_and_build_hash_table_cs(hash_cap);
+      }
+    }
+  }
+
+  TJValueObject::TJValueObject(TJValueObject&& other) noexcept :
+    TJValue(std::move(other)),
+    TJNumberedValues(std::move(other)),
+    _members(_inline_members),
+    _hash_table_cs(other._hash_table_cs),
+    _hash_table_ci(other._hash_table_ci),
+    _member_count(other._member_count),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(other._hash_capacity_cs),
+    _hash_count_cs(other._hash_count_cs),
+    _hash_capacity_ci(other._hash_capacity_ci),
+    _hash_count_ci(other._hash_count_ci)
+  {
+    if (other._members == other._inline_members)
+    {
+      if (_member_count > 0)
+      {
+        std::memcpy(_inline_members, other._inline_members, _member_count * sizeof(TJMember*));
+      }
+    }
+    else
+    {
+      _members = other._members;
+      _member_capacity = other._member_capacity;
+      other._members = other._inline_members;
+      other._member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+    }
+    other._member_count = 0;
+    other._hash_table_cs = nullptr;
+    other._hash_table_ci = nullptr;
+    other._hash_capacity_cs = 0;
+    other._hash_count_cs = 0;
+    other._hash_capacity_ci = 0;
+    other._hash_count_ci = 0;
+  }
+
+  TJValueObject& TJValueObject::operator=(const TJValueObject& other)
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(other);
+      TJNumberedValues::operator=(other);
+      free_members();
+      if (other._member_count > 0)
+      {
+        reserve_members(other._member_count);
+        for (unsigned int i = 0; i < other._member_count; ++i)
+        {
+          _members[i] = other._members[i]->clone();
+        }
+        _member_count = other._member_count;
+        if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+        {
+          const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+          allocate_and_build_hash_table_cs(hash_cap);
+        }
+      }
+    }
+    return *this;
+  }
+
+  TJValueObject& TJValueObject::operator=(TJValueObject&& other) noexcept
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(std::move(other));
+      TJNumberedValues::operator=(std::move(other));
+      free_members();
+      _member_count = other._member_count;
+      _hash_table_cs = other._hash_table_cs;
+      _hash_table_ci = other._hash_table_ci;
+      _hash_capacity_cs = other._hash_capacity_cs;
+      _hash_count_cs = other._hash_count_cs;
+      _hash_capacity_ci = other._hash_capacity_ci;
+      _hash_count_ci = other._hash_count_ci;
+      if (other._members == other._inline_members)
+      {
+        if (_member_count > 0)
+        {
+          std::memcpy(_inline_members, other._inline_members, _member_count * sizeof(TJMember*));
+        }
+        _members = _inline_members;
+        _member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+      }
+      else
+      {
+        _members = other._members;
+        _member_capacity = other._member_capacity;
+        other._members = other._inline_members;
+        other._member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+      }
+      other._member_count = 0;
+      other._hash_table_cs = nullptr;
+      other._hash_table_ci = nullptr;
+      other._hash_capacity_cs = 0;
+      other._hash_count_cs = 0;
+      other._hash_capacity_ci = 0;
+      other._hash_count_ci = 0;
+    }
+    return *this;
+  }
+
+  void TJValueObject::grow_members()
+  {
+    const unsigned int new_capacity = _member_capacity << 1;
+    TJASSERT(new_capacity > _member_count);
+    auto temp_members = new TJMember * [new_capacity];
+    if (_member_count > 0)
+    {
+      std::memcpy(temp_members, _members, _member_count * sizeof(TJMember*));
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+    }
+    _members = temp_members;
+    _member_capacity = new_capacity;
+  }
+
+  void TJValueObject::reserve_members(unsigned int required_capacity)
+  {
+    if (required_capacity <= _member_capacity)
+    {
+      return;
+    }
+    unsigned int new_capacity = _member_capacity;
+    while (new_capacity < required_capacity)
+    {
+      new_capacity <<= 1;
+    }
+    auto temp_members = new TJMember * [new_capacity];
+    if (_member_count > 0)
+    {
+      std::memcpy(temp_members, _members, _member_count * sizeof(TJMember*));
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+    }
+    _members = temp_members;
+    _member_capacity = new_capacity;
+  }
+
+  void TJValueObject::free_hash_table_ci() const
+  {
+    if (nullptr != _hash_table_ci)
+    {
+      delete[] _hash_table_ci;
+      _hash_table_ci = nullptr;
+      _hash_capacity_ci = 0;
+      _hash_count_ci = 0;
+    }
+  }
+
+  void TJValueObject::allocate_and_build_hash_table_cs(unsigned int new_capacity)
+  {
+    delete[] _hash_table_cs;
+    _hash_capacity_cs = new_capacity;
+    _hash_table_cs = new unsigned int[_hash_capacity_cs];
+    rebuild_hash_table_cs();
+  }
+
+  void TJValueObject::rebuild_hash_table_cs()
+  {
+    for (unsigned int i = 0; i < _hash_capacity_cs; ++i)
+    {
+      _hash_table_cs[i] = TJ_OBJECT_HASH_EMPTY;
+    }
+    _hash_count_cs = 0;
+    const unsigned int mask = _hash_capacity_cs - 1;
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      const TJCHAR* k = _members[i]->name();
+      if (nullptr == k)
+      {
+        continue;
+      }
+      unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(k)) & mask;
+      while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_cs[slot] = i;
+      ++_hash_count_cs;
+    }
+  }
+
+  void TJValueObject::insert_hash_cs(const TJCHAR* key, unsigned int value_index)
+  {
+    if ((_hash_count_cs + 1) * 10u >= _hash_capacity_cs * 7u)
+    {
+      allocate_and_build_hash_table_cs(_hash_capacity_cs << 1);
+      return;
+    }
+    const unsigned int mask = _hash_capacity_cs - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(key)) & mask;
+    while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      slot = (slot + 1) & mask;
+    }
+    _hash_table_cs[slot] = value_index;
+    ++_hash_count_cs;
+  }
+
+  void TJValueObject::allocate_and_build_hash_table_ci(unsigned int new_capacity) const
+  {
+    delete[] _hash_table_ci;
+    _hash_capacity_ci = new_capacity;
+    _hash_table_ci = new unsigned int[_hash_capacity_ci];
+    for (unsigned int i = 0; i < _hash_capacity_ci; ++i)
+    {
+      _hash_table_ci[i] = TJ_OBJECT_HASH_EMPTY;
+    }
+    _hash_count_ci = 0;
+    const unsigned int mask = _hash_capacity_ci - 1;
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      const TJCHAR* k = _members[i]->name();
+      if (nullptr == k)
+      {
+        continue;
+      }
+      unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(k)) & mask;
+      while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_ci[slot] = i;
+      ++_hash_count_ci;
+    }
+  }
+
+  void TJValueObject::insert_hash_ci(const TJCHAR* key, unsigned int value_index)
+  {
+    if ((_hash_count_ci + 1) * 10u >= _hash_capacity_ci * 7u)
+    {
+      allocate_and_build_hash_table_ci(_hash_capacity_ci << 1);
+      return;
+    }
+    const unsigned int mask = _hash_capacity_ci - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(key)) & mask;
+    while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      slot = (slot + 1) & mask;
+    }
+    _hash_table_ci[slot] = value_index;
+    ++_hash_count_ci;
+  }
+
+  unsigned int TJValueObject::find_index_cs(const TJCHAR* key) const
+  {
+    if (nullptr == _hash_table_cs)
+    {
+      for (unsigned int i = 0; i < _member_count; ++i)
+      {
+        const TJCHAR* existing_key = _members[i]->name();
+        if (nullptr != existing_key && tj_keys_equal_cs(existing_key, key))
+        {
+          return i;
+        }
+      }
+      return TJ_OBJECT_HASH_EMPTY;
+    }
+
+    const unsigned int mask = _hash_capacity_cs - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(key)) & mask;
+    while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      const unsigned int idx = _hash_table_cs[slot];
+      if (tj_keys_equal_cs(_members[idx]->name(), key))
+      {
+        return idx;
+      }
+      slot = (slot + 1) & mask;
+    }
+    return TJ_OBJECT_HASH_EMPTY;
+  }
+
+  unsigned int TJValueObject::find_index_ci(const TJCHAR* key) const
+  {
+    if (nullptr == _hash_table_ci)
+    {
+      if (_member_count <= TJ_OBJECT_INLINE_CAPACITY)
+      {
+        for (unsigned int i = 0; i < _member_count; ++i)
+        {
+          const TJCHAR* existing_key = _members[i]->name();
+          if (nullptr != existing_key && tj_keys_equal_ci(existing_key, key))
+          {
+            return i;
+          }
+        }
+        return TJ_OBJECT_HASH_EMPTY;
+      }
+      const unsigned int required_capacity = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+      allocate_and_build_hash_table_ci(required_capacity);
+    }
+
+    const unsigned int mask = _hash_capacity_ci - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(key)) & mask;
+    while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      const unsigned int idx = _hash_table_ci[slot];
+      if (tj_keys_equal_ci(_members[idx]->name(), key))
+      {
+        return idx;
+      }
+      slot = (slot + 1) & mask;
+    }
+    return TJ_OBJECT_HASH_EMPTY;
+  }
+
+  bool TJValueObject::set_or_replace_member(TJMember* member)
+  {
+    const TJCHAR* key = member->name();
+    if (nullptr == key)
+    {
+      if (_member_count == _member_capacity)
+      {
+        grow_members();
+      }
+      _members[_member_count++] = member;
+      return false;
+    }
+
+    const unsigned int existing_index = find_index_cs(key);
+    if (existing_index != TJ_OBJECT_HASH_EMPTY)
+    {
+      if (_members[existing_index] != member)
+      {
+        delete _members[existing_index];
+        _members[existing_index] = member;
+      }
+      return true;
+    }
+
+    if (_member_count == _member_capacity)
+    {
+      grow_members();
+    }
+    const unsigned int value_index = _member_count++;
+    _members[value_index] = member;
+
+    if (nullptr != _hash_table_cs)
+    {
+      insert_hash_cs(key, value_index);
+    }
+    else if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+    {
+      allocate_and_build_hash_table_cs(TJ_OBJECT_INLINE_CAPACITY << 1);
+    }
+
+    if (nullptr != _hash_table_ci)
+    {
+      insert_hash_ci(key, value_index);
+    }
+    return false;
+  }
+#endif
+
+  TJValueObject::~TJValueObject()
+  {
+    free_members();
+  }
+
+  /// <summary>
+  /// Pop a value out of the list of items
+  /// </summary>
+  /// <param name="key"></param>
+  void TJValueObject::pop(const TJCHAR* key)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      return;
+    }
+    auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
+      return TJHelper::are_same(key, value->name(), true);
+      });
+    if (it != _members->end())
+    {
+      delete* it;
+      _members->erase(it);
+    }
+#else
+    if (nullptr == key || _member_count == 0)
+    {
+      return;
+    }
+
+    const unsigned int value_index = find_index_cs(key);
+    if (value_index == TJ_OBJECT_HASH_EMPTY)
+    {
+      return;
+    }
+
+    delete _members[value_index];
+    if (value_index + 1 < _member_count)
+    {
+      std::memmove(
+        &_members[value_index],
+        &_members[value_index + 1],
+        (_member_count - value_index - 1) * sizeof(TJMember*));
+    }
+    --_member_count;
+
+    free_hash_table_ci();
+    if (nullptr != _hash_table_cs)
+    {
+      rebuild_hash_table_cs();
+    }
+#endif
+    TJNumberedValues::reset_number_of_items();
+  }
+
+  /// <summary>
+  /// Set the value of a string.
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_string(const TJCHAR* key, const TJCHAR* value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_string = TJValueString::create(value, _parse_options);
+    member->move_value(value_string);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value to null.
+  /// </summary>
+  /// <param name="key"></param>
+  /// <returns></returns>
+  void TJValueObject::set_null(const TJCHAR* key)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_null = new TJValueNull(_parse_options);
+    member->move_value(value_null);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a ... value
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set(const TJCHAR* key, const TJValue* value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    auto clone = value->clone();
+    member->move_value(clone);
+    move_member_to_members(member);
+  }
+
+  void TJValueObject::set(const TJCHAR* key, TJValue&& value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    auto moved = value.internal_move();
+    member->move_value(moved);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a number
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_number(const TJCHAR* key, long long value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_int = new TJValueNumberInt(value, _parse_options);
+    member->move_value(value_int);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a number
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_float(const TJCHAR* key, long double value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_number = TJHelper::try_create_number_from_float(value, _parse_options);
+    member->move_value(value_number);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value a boolean
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_boolean(const TJCHAR* key, bool value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_boolean = new TJValueBoolean(value, _parse_options);
+    member->move_value(value_boolean);
+    move_member_to_members(member);
   }
 
   void TJValueObject::raise_key_not_found(const TJCHAR* key, bool is_strict) const
@@ -6221,36 +6312,34 @@ namespace TinyJSON
 
   void TJValueObject::set_raw_floats(const TJCHAR* key, const std::vector<long double>& values)
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       _members = new TJDICTIONARY();
     }
+#endif
 
     auto member = TJMember::create(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
-    for (const auto& value : values)
-    {
-      array->add_float(value);
-    }
+    array->add_floats(values);
     member->move_value(value_array);
     move_member_to_members(member);
   }
 
   void TJValueObject::set_raw_numbers(const TJCHAR* key, const std::vector<long long>& values)
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       _members = new TJDICTIONARY();
     }
+#endif
 
     auto member = TJMember::create(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
-    for (const auto& value : values)
-    {
-      array->add_number(value);
-    }
+    array->add_numbers(values);
     member->move_value(value_array);
     move_member_to_members(member);
   }
@@ -6268,25 +6357,33 @@ namespace TinyJSON
   TJValue* TJValueObject::internal_clone() const
   {
     auto object = new TJValueObject(_parse_options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members != nullptr)
     {
       auto members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+      members->reserve(_members->size());
       for (const auto& member : *_members)
       {
         members->push_back(member->clone());
       }
-#else
-      auto size = _members->size();
-      const parse_options& options = get_parse_options();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& member = _members->at(i);
-        members->set(member->clone(), options);
-      }
-#endif
       object->_members = members;
     }
+#else
+    if (_member_count > 0)
+    {
+      object->reserve_members(_member_count);
+      for (unsigned int i = 0; i < _member_count; ++i)
+      {
+        object->_members[i] = _members[i]->clone();
+      }
+      object->_member_count = _member_count;
+      if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+      {
+        const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+        object->allocate_and_build_hash_table_cs(hash_cap);
+      }
+    }
+#endif
     return object;
   }
 
@@ -6344,7 +6441,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
           const TJMember* m = (*_members)[static_cast<size_t>(last_emitted_index)];
 #else
-          const TJMember* m = _members->at(static_cast<unsigned int>(last_emitted_index));
+          const TJMember* m = _members[static_cast<unsigned int>(last_emitted_index)];
 #endif
           if (!m->value()->is_comment())
           {
@@ -6359,7 +6456,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
         const TJMember* member = (*_members)[i];
 #else
-        const TJMember* member = _members->at(i);
+        const TJMember* member = _members[i];
 #endif
         if (member->value()->is_comment())
         {
@@ -6445,10 +6542,17 @@ namespace TinyJSON
 
   unsigned int TJValueObject::get_number_of_items() const
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members == nullptr)
     {
       return 0;
     }
+#else
+    if (_member_count == 0)
+    {
+      return 0;
+    }
+#endif
     if (TJNumberedValues::get_number_of_items() != -1)
     {
       return TJNumberedValues::get_number_of_items();
@@ -6464,10 +6568,9 @@ namespace TinyJSON
       }
     }
 #else
-    auto size = _members->size();
-    for (unsigned int i = 0; i < size; ++i)
+    for (unsigned int i = 0; i < _member_count; ++i)
     {
-      if (!_members->at(i)->value()->is_comment())
+      if (!_members[i]->value()->is_comment())
       {
         count++;
       }
@@ -6479,7 +6582,11 @@ namespace TinyJSON
 
   unsigned int TJValueObject::get_number_of_elements() const
   {
-    return _members == nullptr ? 0 : _members->size();
+#if TJ_INCLUDE_STDVECTOR == 1
+    return _members == nullptr ? 0 : static_cast<unsigned int>(_members->size());
+#else
+    return _member_count;
+#endif
   }
 
   const TJMember& TJValueObject::operator [](int idx) const
@@ -6522,7 +6629,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
       const auto* member = (*_members)[i];
 #else
-      const auto* member = _members->at(i);
+      const auto* member = _members[i];
 #endif
       if (!member->value()->is_comment())
       {
@@ -6540,14 +6647,19 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
     return (*_members)[idx];
 #else
-    return _members->at(idx);
+    return _members[idx];
 #endif
   }
 
   void TJValueObject::move_member_to_members(TJMember* member)
   {
     const bool is_comment = member->value()->is_comment();
-    if (TJHelper::move_member_to_members(member, _members))
+#if TJ_INCLUDE_STDVECTOR == 1
+    const bool replaced = TJHelper::move_member_to_members(member, _members);
+#else
+    const bool replaced = set_or_replace_member(member);
+#endif
+    if (replaced)
     {
       // there is no position in a source when the member is moved outside of parsing.
       get_parse_options().callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
@@ -6563,19 +6675,41 @@ namespace TinyJSON
 
   void TJValueObject::free_members()
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members == nullptr)
     {
       return;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     for (auto var : *_members)
     {
       delete var;
     }
-#endif
     delete _members;
     _members = nullptr;
+#else
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      delete _members[i];
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+      _members = _inline_members;
+      _member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+    }
+    _member_count = 0;
+
+    if (nullptr != _hash_table_cs)
+    {
+      delete[] _hash_table_cs;
+      _hash_table_cs = nullptr;
+      _hash_capacity_cs = 0;
+      _hash_count_cs = 0;
+    }
+
+    free_hash_table_ci();
+#endif
   }
 
   /// <summary>
@@ -6589,24 +6723,25 @@ namespace TinyJSON
     {
       return nullptr;
     }
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       return nullptr;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
       return TJHelper::are_same(key, value->name(), case_sensitive);
       });
 
     return (it == _members->end()) ? nullptr : (*it)->value();
 #else
-    auto member = _members->at(key, case_sensitive);
-    if (nullptr == member)
+    if (_member_count == 0)
     {
       return nullptr;
     }
-    return member->value();
+
+    const unsigned int index = case_sensitive ? find_index_cs(key) : find_index_ci(key);
+    return index != TJ_OBJECT_HASH_EMPTY ? _members[index]->value() : nullptr;
 #endif
   }
 
