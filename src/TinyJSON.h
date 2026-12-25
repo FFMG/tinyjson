@@ -60,6 +60,7 @@
 //           Eliminates RTTI overhead on every getter call.
 //           Replaced `fast_power_of_10` and `get_number_of_digits` to speed things up 
 // v0.2.13 - iterators, `at( ... )` and `operator[int]` no longer search from the start of the array/object for each item.
+// v0.2.14 - embedded inline small-array storage in TJValueArray (and Phase 2 performance optimisations).
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 14;
@@ -114,10 +115,8 @@ namespace TinyJSON
 #define TJDICTIONARY std::vector<TJMember*>
 #define TJLIST std::vector<TJValue*>
 #else
-class TJList;
 class TJDictionary;
 #define TJDICTIONARY TJDictionary
-#define TJLIST TJList
 #endif
  
   // optional class
@@ -1881,6 +1880,7 @@ class TJDictionary;
 
     TJValue* internal_move() override;
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// Move the value ownership to the values.
     /// The caller will _not_ delete!
@@ -1890,6 +1890,9 @@ class TJDictionary;
     static TJValueArray* move(TJLIST*& values);
     static TJValueArray* move(TJLIST*& values, const parse_options& options);
     static TJValueArray* move(TJLIST*& values, const shared_parse_options& options);
+#else
+    void append_parsed(TJValue* value);
+#endif
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
     
@@ -1899,8 +1902,23 @@ class TJDictionary;
     virtual TJValue& internal_at(int index) override;
 
   private:
-    // All the key value pairs in this object.
+#if TJ_INCLUDE_STDVECTOR == 1
+    // All the values in this array.
     TJLIST* _values;
+#else
+    enum : unsigned int
+    {
+      TJ_ARRAY_INLINE_CAPACITY = 4u
+    };
+
+    TJValue** _values;
+    unsigned int _count;
+    unsigned int _capacity;
+    TJValue* _inline_values[TJ_ARRAY_INLINE_CAPACITY];
+
+    void grow_values();
+    void reserve_values(unsigned int required_capacity);
+#endif
 
     void free_values();
     void build_item_positions() const;

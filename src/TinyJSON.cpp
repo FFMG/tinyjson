@@ -799,138 +799,6 @@ namespace TinyJSON
 
 #if TJ_INCLUDE_STDVECTOR != 1
   ///////////////////////////////////////
-  /// Protected Array class.
-  class TJList
-  {
-  private:
-    static constexpr unsigned int TJ_LIST_INITIAL_CAPACITY = 8u;
-
-  public:
-    TJList()
-      :
-      _values(nullptr),
-      _number_of_items(0),
-      _capacity(TJ_LIST_INITIAL_CAPACITY)
-    {
-    }
-
-    virtual ~TJList()
-    {
-      clean();
-    }
-
-    /// <summary>
-    /// Add an item to our array, grow if needed.
-    /// </summary>
-    /// <param name="value"></param>
-    void add(TJValue* value)
-    {
-      if (nullptr == _values)
-      {
-        //  first time using the array.
-        _values = new TJValue * [_capacity];
-      }
-      while (_number_of_items >= _capacity)
-      {
-        grow();
-      }
-      _values[_number_of_items++] = value;
-    }
-
-    /// <summary>
-    /// Get the size of the array, (not the capacity).
-    /// </summary>
-    /// <returns></returns>
-    unsigned int size() const
-    {
-      return _number_of_items;
-    }
-
-    /// <summary>
-    /// Get a value at an index.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    TJValue* at(unsigned int index) const
-    {
-      return index < _number_of_items ? _values[index] : nullptr;
-    }
-
-    /// <summary>
-    /// Remove an item at a certain position.
-    /// </summary>
-    /// <param name="index"></param>
-    void remove_at(unsigned int index)
-    {
-      if (index >= _number_of_items)
-      {
-        return;
-      }
-      delete _values[index];
-      if (index < _number_of_items - 1)
-      {
-        memmove(&_values[index], &_values[index + 1], (_number_of_items - index - 1) * sizeof(TJValue*));
-      }
-      --_number_of_items;
-    }
-  private:
-    /// <summary>
-    /// The pointers we will take ownership of.
-    /// </summary>
-    TJValue** _values;
-
-    /// <summary>
-    /// The number of items in the array
-    /// </summary>
-    unsigned int _number_of_items;
-
-    /// <summary>
-    /// The capacity
-    /// </summary>
-    unsigned int _capacity;
-
-    /// <summary>
-    /// Delete all the pointers in the array and the array itself.
-    /// </summary>
-    void clean()
-    {
-      if (nullptr == _values)
-      {
-        return;
-      }
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        delete _values[i];
-      }
-      delete[] _values;
-      _values = nullptr;
-    }
-
-    /// <summary>
-    /// Grow the array by nultiplying the capacity by 2.
-    /// </summary>
-    void grow()
-    {
-      _capacity = _capacity << 1;
-
-      // create the new container
-      TJValue** temp_values = new TJValue * [_capacity];
-
-      // just move the data from one to the other as we wil take ownership of it.
-      memcpy(temp_values, _values, _number_of_items * sizeof(TJValue*));
-
-      // clean up the old value and point it to the temp value.
-      delete[] _values;
-      _values = temp_values;
-    }
-
-    // no copies.
-    TJList(const TJList&) = delete;
-    TJList& operator=(const TJList&) = delete;
-    TJList& operator=(TJList&&) = delete;
-  };
-
-  ///////////////////////////////////////
   /// Protected Dictionary class.
   class TJDictionary
   {
@@ -1958,6 +1826,7 @@ namespace TinyJSON
       members = nullptr;
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     static void free_values(TJLIST* values)
     {
       if (values == nullptr)
@@ -1965,15 +1834,14 @@ namespace TinyJSON
         return;
       }
 
-#if TJ_INCLUDE_STDVECTOR == 1
       for (auto var : *values)
       {
         delete var;
       }
-#endif
       delete values;
       values = nullptr;
     }
+#endif
 
     /// <summary>
     /// Fast(ish) Calculate the number of digits in a whole unsigned number.
@@ -3892,8 +3760,12 @@ namespace TinyJSON
         return nullptr;
       }
 
+#if TJ_INCLUDE_STDVECTOR == 1
       //  assume no values in that array
       TJLIST* values = nullptr;
+#else
+      auto* array = new TJValueArray(parse_result.shared_options());
+#endif
       bool waiting_for_a_value = true;
       bool found_comma = false;
       while (*p != TJ_NULL_TERMINATOR)
@@ -3914,7 +3786,11 @@ namespace TinyJSON
           }
           else
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             parse_result.assign_exception_message(p, "Unknown character.");
             return nullptr;
           }
@@ -3924,17 +3800,21 @@ namespace TinyJSON
           auto comment = try_continue_read_comment(p, parse_result);
           if (comment == nullptr)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             return nullptr;
           }
+#if TJ_INCLUDE_STDVECTOR == 1
           if (nullptr == values)
           {
             values = new TJLIST();
           }
-#if TJ_INCLUDE_STDVECTOR == 1
           values->push_back(comment);
 #else
-          values->add(comment);
+          array->append_parsed(comment);
 #endif
           // we are NOT waiting for a value, and we are NOT after a comma
           // so that we can find the next actual element or comma or end.
@@ -3946,21 +3826,32 @@ namespace TinyJSON
           {
             // ERROR: unexpected end of array, there was a "," after
             //        the last value and we expected a value now, not a close "]"
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             parse_result.assign_exception_message(p, "Unexpected end of array, there was a ', ' after the last string.");
             return nullptr;
           }
           p++;
 
           // we are done, we found it.
-          // we give the ownership of the members over.
+#if TJ_INCLUDE_STDVECTOR == 1
           return TJValueArray::move(values, parse_result.shared_options());
+#else
+          return array;
+#endif
 
           TJ_CASE_COMMA
             if (waiting_for_a_value)
             {
               // ERROR: found a comma out of order, (2 commas)
+#if TJ_INCLUDE_STDVECTOR == 1
               free_values(values);
+#else
+              delete array;
+#endif
               parse_result.assign_exception_message(p, "Found a comma out of order, (2 commas).");
               return nullptr;
             }
@@ -3981,9 +3872,14 @@ namespace TinyJSON
           if (value == nullptr)
           {
             // ERROR: unknown character
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             return nullptr;
           }
+#if TJ_INCLUDE_STDVECTOR == 1
           if (nullptr == values)
           {
             values = new TJLIST();
@@ -3996,10 +3892,17 @@ namespace TinyJSON
             parse_result.assign_exception_message(value_start, "We found a value but we expected a comma.");
             return nullptr;
           }
-#if TJ_INCLUDE_STDVECTOR == 1
           values->push_back(value);
 #else
-          values->add(value);
+          if (array->_count > 0 && found_comma == false && !waiting_for_a_value)
+          {
+            // ERROR: We found a value but we expected a comma.
+            delete value;
+            delete array;
+            parse_result.assign_exception_message(value_start, "We found a value but we expected a comma.");
+            return nullptr;
+          }
+          array->append_parsed(value);
 #endif
           waiting_for_a_value = false;
           found_comma = false;
@@ -4008,7 +3911,11 @@ namespace TinyJSON
       }
 
       // ERROR: end of the string was found and we didn't find what we needed.
+#if TJ_INCLUDE_STDVECTOR == 1
       free_values(values);
+#else
+      delete array;
+#endif
       parse_result.assign_exception_message(p, "End of the string was found and we didn't find what we needed.");
       return nullptr;
     }
@@ -5040,6 +4947,7 @@ namespace TinyJSON
   void TJValueArray::internal_set_parse_options(const shared_parse_options& options)
   {
     TJValue::internal_set_parse_options(options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr != _values)
     {
       for (unsigned int i = 0; i < _values->size(); ++i)
@@ -5051,6 +4959,16 @@ namespace TinyJSON
         }
       }
     }
+#else
+    for (unsigned int i = 0; i < _count; ++i)
+    {
+      auto v = _values[i];
+      if (nullptr != v)
+      {
+        v->internal_set_parse_options(options);
+      }
+    }
+#endif
   }
 
   bool TJValue::is_object() const
@@ -6726,6 +6644,7 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueArray
+#if TJ_INCLUDE_STDVECTOR == 1
   TJValueArray::TJValueArray() noexcept :
     TJValue(ValueType::array_type),
     TJNumberedValues(),
@@ -6755,19 +6674,11 @@ namespace TinyJSON
     if (other._values != nullptr)
     {
       _values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+      _values->reserve(other._values->size());
       for (const auto& value : *other._values)
       {
         _values->push_back(value->clone());
       }
-#else
-      auto size = other._values->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& value = other._values->at(i);
-        _values->add(value->clone());
-      }
-#endif
     }
   }
 
@@ -6789,19 +6700,11 @@ namespace TinyJSON
       if (other._values != nullptr)
       {
         _values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+        _values->reserve(other._values->size());
         for (const auto& value : *other._values)
         {
           _values->push_back(value->clone());
         }
-#else
-        auto size = other._values->size();
-        for (unsigned int i = 0; i < size; ++i)
-        {
-          const auto& value = other._values->at(i);
-          _values->add(value->clone());
-        }
-#endif
       }
     }
     return *this;
@@ -6812,17 +6715,12 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValue::operator=(std::move(other));
-      TJNumberedValues::operator=(std::move(other)),
+      TJNumberedValues::operator=(std::move(other));
       free_values();
       _values = other._values;
       other._values = nullptr;
     }
     return *this;
-  }
-
-  TJValueArray::~TJValueArray()
-  {
-    free_values();
   }
 
   TJValueArray* TJValueArray::move(TJLIST * &values)
@@ -6847,6 +6745,179 @@ namespace TinyJSON
     value->_values = values;
     values = nullptr;
     return value;
+  }
+#else
+  TJValueArray::TJValueArray() noexcept :
+    TJValue(ValueType::array_type),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const parse_options & options) :
+    TJValue(ValueType::array_type, options),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const shared_parse_options & options) noexcept :
+    TJValue(ValueType::array_type, options),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const TJValueArray & other) :
+    TJValue(other),
+    TJNumberedValues(other),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+    if (other._count > 0)
+    {
+      reserve_values(other._count);
+      for (unsigned int i = 0; i < other._count; ++i)
+      {
+        _values[i] = other._values[i]->clone();
+      }
+      _count = other._count;
+    }
+  }
+
+  TJValueArray::TJValueArray(TJValueArray && other) noexcept :
+    TJValue(std::move(other)),
+    TJNumberedValues(std::move(other)),
+    _values(_inline_values),
+    _count(other._count),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+    if (other._values == other._inline_values)
+    {
+      if (_count > 0)
+      {
+        std::memcpy(_inline_values, other._inline_values, _count * sizeof(TJValue*));
+      }
+    }
+    else
+    {
+      _values = other._values;
+      _capacity = other._capacity;
+      other._values = other._inline_values;
+      other._capacity = TJ_ARRAY_INLINE_CAPACITY;
+    }
+    other._count = 0;
+  }
+
+  TJValueArray& TJValueArray::operator=(const TJValueArray & other)
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(other);
+      TJNumberedValues::operator=(other);
+      free_values();
+      if (other._count > 0)
+      {
+        reserve_values(other._count);
+        for (unsigned int i = 0; i < other._count; ++i)
+        {
+          _values[i] = other._values[i]->clone();
+        }
+        _count = other._count;
+      }
+    }
+    return *this;
+  }
+
+  TJValueArray& TJValueArray::operator=(TJValueArray && other) noexcept
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(std::move(other));
+      TJNumberedValues::operator=(std::move(other));
+      free_values();
+      _count = other._count;
+      if (other._values == other._inline_values)
+      {
+        if (_count > 0)
+        {
+          std::memcpy(_inline_values, other._inline_values, _count * sizeof(TJValue*));
+        }
+        _values = _inline_values;
+        _capacity = TJ_ARRAY_INLINE_CAPACITY;
+      }
+      else
+      {
+        _values = other._values;
+        _capacity = other._capacity;
+        other._values = other._inline_values;
+        other._capacity = TJ_ARRAY_INLINE_CAPACITY;
+      }
+      other._count = 0;
+    }
+    return *this;
+  }
+
+  void TJValueArray::grow_values()
+  {
+    const unsigned int new_capacity = _capacity << 1;
+    TJValue** temp_values = new TJValue * [new_capacity];
+    if (_count > 0)
+    {
+      std::memcpy(temp_values, _values, _count * sizeof(TJValue*));
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+    }
+    _values = temp_values;
+    _capacity = new_capacity;
+  }
+
+  void TJValueArray::reserve_values(unsigned int required_capacity)
+  {
+    if (required_capacity <= _capacity)
+    {
+      return;
+    }
+    unsigned int new_capacity = _capacity;
+    while (new_capacity < required_capacity)
+    {
+      new_capacity <<= 1;
+    }
+    TJValue** temp_values = new TJValue * [new_capacity];
+    if (_count > 0)
+    {
+      std::memcpy(temp_values, _values, _count * sizeof(TJValue*));
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+    }
+    _values = temp_values;
+    _capacity = new_capacity;
+  }
+
+  void TJValueArray::append_parsed(TJValue* value)
+  {
+    if (_count == _capacity)
+    {
+      grow_values();
+    }
+    _values[_count++] = value;
+  }
+#endif
+
+  TJValueArray::~TJValueArray()
+  {
+    free_values();
   }
 
   int TJValueArray::internal_size() const
@@ -6899,7 +6970,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
           const TJValue* v = (*_values)[static_cast<size_t>(last_emitted_index)];
 #else
-          const TJValue* v = _values->at(static_cast<unsigned int>(last_emitted_index));
+          const TJValue* v = _values[static_cast<unsigned int>(last_emitted_index)];
 #endif
           if (!v->is_comment())
           {
@@ -6914,7 +6985,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
         const TJValue* value = (*_values)[i];
 #else
-        const TJValue* value = _values->at(i);
+        const TJValue* value = _values[i];
 #endif
         if (value->is_comment())
         {
@@ -6989,25 +7060,30 @@ namespace TinyJSON
   TJValue* TJValueArray::internal_clone() const
   {
     auto array = new TJValueArray(_parse_options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values != nullptr)
     {
       auto values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+      values->reserve(_values->size());
       for (const auto& value : *_values)
       {
         values->push_back(value->clone());
-#else
-      auto size = _values->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& value = _values->at(i);
-        values->add(value->clone());
-#endif
       }
       array->_values = values;
-      }
-    return array;
     }
+#else
+    if (_count > 0)
+    {
+      array->reserve_values(_count);
+      for (unsigned int i = 0; i < _count; ++i)
+      {
+        array->_values[i] = _values[i]->clone();
+      }
+      array->_count = _count;
+    }
+#endif
+    return array;
+  }
 
   bool TJValueArray::is_array() const
   {
@@ -7021,10 +7097,17 @@ namespace TinyJSON
 
   unsigned int TJValueArray::get_number_of_items() const
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       return 0;
     }
+#else
+    if (_count == 0)
+    {
+      return 0;
+    }
+#endif
     if (TJNumberedValues::get_number_of_items() != -1)
     {
       return TJNumberedValues::get_number_of_items();
@@ -7040,10 +7123,9 @@ namespace TinyJSON
       }
     }
 #else
-    auto size = _values->size();
-    for (unsigned int i = 0; i < size; ++i)
+    for (unsigned int i = 0; i < _count; ++i)
     {
-      if (!_values->at(i)->is_comment())
+      if (!_values[i]->is_comment())
       {
         count++;
       }
@@ -7055,7 +7137,11 @@ namespace TinyJSON
 
   unsigned int TJValueArray::get_number_of_elements() const
   {
-    return _values == nullptr ? 0 : _values->size();
+#if TJ_INCLUDE_STDVECTOR == 1
+    return _values == nullptr ? 0 : static_cast<unsigned int>(_values->size());
+#else
+    return _count;
+#endif
   }
 
   const TJValue& TJValueArray::operator [](int idx) const
@@ -7098,7 +7184,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
       const auto* value = (*_values)[i];
 #else
-      const auto* value = _values->at(i);
+      const auto* value = _values[i];
 #endif
       if (!value->is_comment())
       {
@@ -7116,25 +7202,37 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
     return (*_values)[idx];
 #else
-    return _values->at(idx);
+    return _values[idx];
 #endif
   }
 
   void TJValueArray::free_values()
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       return;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     for (auto var : *_values)
     {
       delete var;
     }
-#endif
     delete _values;
     _values = nullptr;
+#else
+    for (unsigned int i = 0; i < _count; ++i)
+    {
+      delete _values[i];
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+      _values = _inline_values;
+      _capacity = TJ_ARRAY_INLINE_CAPACITY;
+    }
+    _count = 0;
+#endif
   }
 
   /// <summary>
@@ -7250,14 +7348,18 @@ namespace TinyJSON
       return;
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       _values = new TJLIST();
     }
-#if TJ_INCLUDE_STDVECTOR == 1
     _values->push_back(value);
 #else
-    _values->add(value);
+    if (_count == _capacity)
+    {
+      grow_values();
+    }
+    _values[_count++] = value;
 #endif
     TJNumberedValues::element_added(value->is_comment(), get_number_of_elements());
   }
@@ -7280,6 +7382,9 @@ namespace TinyJSON
 
   void TJValueArray::add_raw_numbers(const std::vector<long long>&values)
   {
+#if TJ_INCLUDE_STDVECTOR != 1
+    reserve_values(_count + static_cast<unsigned int>(values.size()));
+#endif
     for (const auto& value : values)
     {
       add_raw_number(value);
@@ -7288,6 +7393,9 @@ namespace TinyJSON
 
   void TJValueArray::add_raw_floats(const std::vector<long double>&values)
   {
+#if TJ_INCLUDE_STDVECTOR != 1
+    reserve_values(_count + static_cast<unsigned int>(values.size()));
+#endif
     for (const auto& value : values)
     {
       add_raw_float(value);
@@ -7339,7 +7447,12 @@ namespace TinyJSON
     delete (*_values)[element_index];
     _values->erase(_values->begin() + element_index);
 #else
-    _values->remove_at(element_index);
+    delete _values[element_index];
+    if (element_index + 1 < _count)
+    {
+      std::memmove(&_values[element_index], &_values[element_index + 1], (_count - element_index - 1) * sizeof(TJValue*));
+    }
+    --_count;
 #endif
     TJNumberedValues::item_removed(index);
   }

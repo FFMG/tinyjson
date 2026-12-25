@@ -887,6 +887,114 @@ TEST(TestPerformanceP8, HexPowerOf16Boundaries)
   delete small_value;
 }
 
+TEST(TestPerformanceP11, InlineSmallArrayMoveCopyAndReuse)
+{
+  // Move-construct an inline array (<= 4 elements), then reuse the moved-from source.
+  TinyJSON::TJValueArray small_src;
+  small_src.add_number(10);
+  small_src.add_number(20);
+  small_src.add_number(30);
+  small_src.add_number(40);
+  ASSERT_EQ(4u, small_src.get_number_of_items());
+
+  TinyJSON::TJValueArray moved_target(std::move(small_src));
+  ASSERT_EQ(0u, small_src.get_number_of_items());
+  ASSERT_EQ(4u, moved_target.get_number_of_items());
+
+  // Reusing the moved-from source must not corrupt moved_target.
+  small_src.add_number(999);
+  ASSERT_EQ(1u, small_src.get_number_of_items());
+  ASSERT_EQ(999, small_src.at(0)->get_number());
+  ASSERT_EQ(10, moved_target.at(0)->get_number());
+  ASSERT_EQ(20, moved_target.at(1)->get_number());
+  ASSERT_EQ(30, moved_target.at(2)->get_number());
+  ASSERT_EQ(40, moved_target.at(3)->get_number());
+
+  // Move-assign inline -> heap and heap -> inline.
+  TinyJSON::TJValueArray heap_arr;
+  for (int i = 0; i < 12; ++i)
+  {
+    heap_arr.add_number(i);
+  }
+  ASSERT_EQ(12u, heap_arr.get_number_of_items());
+
+  // Inline -> heap target
+  heap_arr = std::move(moved_target);
+  ASSERT_EQ(4u, heap_arr.get_number_of_items());
+  ASSERT_EQ(0u, moved_target.get_number_of_items());
+  ASSERT_EQ(40, heap_arr.at(3)->get_number());
+
+  // Grow moved_target to heap, then move-assign heap -> inline target
+  for (int i = 0; i < 10; ++i)
+  {
+    moved_target.add_number(i * 2);
+  }
+  heap_arr = std::move(moved_target);
+  ASSERT_EQ(10u, heap_arr.get_number_of_items());
+  ASSERT_EQ(0u, moved_target.get_number_of_items());
+  ASSERT_EQ(18, heap_arr.at(9)->get_number());
+}
+
+TEST(TestPerformanceP11, InlineToHeapTransitionReserveAndRemove)
+{
+  TinyJSON::TJValueArray arr;
+  std::vector<long long> batch = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+  arr.add_numbers(batch);
+  ASSERT_EQ(10u, arr.get_number_of_items());
+  for (int i = 0; i < 10; ++i)
+  {
+    ASSERT_EQ(i + 1, arr.at(i)->get_number());
+  }
+
+  // Copy construct, copy assign, and clone across heap-backed array.
+  TinyJSON::TJValueArray copied(arr);
+  TinyJSON::TJValueArray assigned;
+  assigned.add_number(42);
+  assigned = copied;
+  TinyJSON::TJValue* cloned = arr.clone();
+  ASSERT_NE(nullptr, cloned);
+  const auto* cloned_arr = dynamic_cast<const TinyJSON::TJValueArray*>(cloned);
+  ASSERT_NE(nullptr, cloned_arr);
+  ASSERT_EQ(10u, assigned.get_number_of_items());
+  ASSERT_EQ(10u, cloned_arr->get_number_of_items());
+  ASSERT_EQ(10, cloned_arr->at(9)->get_number());
+  delete cloned;
+
+  // Remove down past the inline threshold and verify remaining values.
+  for (int i = 0; i < 7; ++i)
+  {
+    arr.remove_at(0);
+  }
+  ASSERT_EQ(3u, arr.get_number_of_items());
+  ASSERT_EQ(8, arr.at(0)->get_number());
+  ASSERT_EQ(9, arr.at(1)->get_number());
+  ASSERT_EQ(10, arr.at(2)->get_number());
+}
+
+TEST(TestPerformanceP11, ParsedSmallAndLargeArraysAndErrors)
+{
+  // Small 2-element coordinate pairs (inline path) inside a larger outer array (heap path).
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse("[[1.5,2.5],[3.5,4.5],[5.5,6.5],[7.5,8.5],[9.5,10.5],[11.5,12.5]]");
+  ASSERT_NE(nullptr, root);
+  const auto* outer = dynamic_cast<const TinyJSON::TJValueArray*>(root);
+  ASSERT_NE(nullptr, outer);
+  ASSERT_EQ(6u, outer->get_number_of_items());
+  for (int i = 0; i < 6; ++i)
+  {
+    const auto* pair = dynamic_cast<const TinyJSON::TJValueArray*>(outer->at(i));
+    ASSERT_NE(nullptr, pair);
+    ASSERT_EQ(2u, pair->get_number_of_items());
+    ASSERT_DOUBLE_EQ(i * 2.0 + 1.5, static_cast<double>(pair->at(0)->get_float()));
+    ASSERT_DOUBLE_EQ(i * 2.0 + 2.5, static_cast<double>(pair->at(1)->get_float()));
+  }
+  delete root;
+
+  // Malformed arrays (both inline count and heap count) must fail cleanly without leaking.
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse("[1, 2, ]"));
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse("[1, 2, 3, 4, 5, 6, 7, 8 9]"));
+}
+
+
 
 
 
