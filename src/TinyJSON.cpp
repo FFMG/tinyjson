@@ -382,6 +382,8 @@ namespace TinyJSON
 
   struct internal_dump_configuration
   {
+    enum : unsigned int { INDENT_CACHE_CAPACITY = 64 };
+
     TJCHAR* _buffer;
     const formatting _formatting;
     const TJCHAR* _indent;
@@ -399,6 +401,8 @@ namespace TinyJSON
     const int _value_quote_len;
     const int _key_quote_len;
     const int _new_line_len;
+    int _indent_cache_len;
+    TJCHAR _indent_cache[INDENT_CACHE_CAPACITY];
     const bool _escape_special_characters;
     bool _has_error;
 
@@ -429,6 +433,7 @@ namespace TinyJSON
       _value_quote_len(value_quote ? tjchar_strlen(value_quote) : 0),
       _key_quote_len(key_quote ? tjchar_strlen(key_quote) : 0),
       _new_line_len(new_line ? tjchar_strlen(new_line) : 0),
+      _indent_cache_len(0),
       _escape_special_characters(escape_special_characters),
       _has_error(false)
     {
@@ -438,6 +443,220 @@ namespace TinyJSON
         _buffer[0] = TJ_NULL_TERMINATOR;
         _buffer_max_length = initial_buffer_size;
       }
+
+      if (_indent != nullptr && _indent_len > 0 && _indent_len <= static_cast<int>(INDENT_CACHE_CAPACITY))
+      {
+        const size_t copy_bytes = static_cast<size_t>(_indent_len) * sizeof(TJCHAR);
+        while (_indent_cache_len + _indent_len <= static_cast<int>(INDENT_CACHE_CAPACITY))
+        {
+          memcpy(_indent_cache + _indent_cache_len, _indent, copy_bytes);
+          _indent_cache_len += _indent_len;
+        }
+      }
+    }
+
+    bool grow(int needed)
+    {
+      if (needed <= 0)
+      {
+        _has_error = true;
+        return false;
+      }
+      const unsigned int needed_u = static_cast<unsigned int>(needed);
+      if (_buffer == nullptr)
+      {
+        const unsigned int grow_by = needed_u > TJ_DEFAULT_STRING_READ_SIZE ? needed_u : TJ_DEFAULT_STRING_READ_SIZE;
+        _buffer = new TJCHAR[grow_by];
+        _buffer_max_length = static_cast<int>(grow_by);
+        return true;
+      }
+
+      const unsigned int current_max = static_cast<unsigned int>(_buffer_max_length);
+      if (current_max >= TJ_DEFAULT_STRING_MAX_READ_SIZE)
+      {
+        _has_error = true;
+        return false;
+      }
+
+      unsigned int resize_length = current_max << 1;
+      if (resize_length < needed_u)
+      {
+        resize_length = needed_u + TJ_DEFAULT_STRING_READ_SIZE;
+      }
+      if (resize_length > TJ_DEFAULT_STRING_MAX_READ_SIZE)
+      {
+        resize_length = TJ_DEFAULT_STRING_MAX_READ_SIZE;
+      }
+      if (resize_length < needed_u)
+      {
+        _has_error = true;
+        return false;
+      }
+
+      TJCHAR* new_buffer = new TJCHAR[resize_length];
+      if (_buffer_pos > 0)
+      {
+        memcpy(new_buffer, _buffer, static_cast<size_t>(_buffer_pos) * sizeof(TJCHAR));
+      }
+      delete[] _buffer;
+      _buffer = new_buffer;
+      _buffer_max_length = static_cast<int>(resize_length);
+      return true;
+    }
+
+    inline bool reserve(int extra)
+    {
+      const int needed = _buffer_pos + extra + 1;
+      if (needed <= _buffer_max_length)
+      {
+        return true;
+      }
+      return grow(needed);
+    }
+
+    inline void append_char_unchecked(TJCHAR c) noexcept
+    {
+      _buffer[_buffer_pos++] = c;
+    }
+
+    inline void append_chars_unchecked(const TJCHAR* src, int len) noexcept
+    {
+      memcpy(_buffer + _buffer_pos, src, static_cast<size_t>(len) * sizeof(TJCHAR));
+      _buffer_pos += len;
+    }
+
+    inline bool append_char(TJCHAR c)
+    {
+      if (!reserve(1))
+      {
+        return false;
+      }
+      _buffer[_buffer_pos++] = c;
+      return true;
+    }
+
+    inline bool append_chars(const TJCHAR* src, int len)
+    {
+      if (nullptr == src || len <= 0)
+      {
+        return true;
+      }
+      if (!reserve(len))
+      {
+        return false;
+      }
+      memcpy(_buffer + _buffer_pos, src, static_cast<size_t>(len) * sizeof(TJCHAR));
+      _buffer_pos += len;
+      return true;
+    }
+
+    inline void append_indent_unchecked(unsigned int indent_depth, int total_chars) noexcept
+    {
+      TJCHAR* dest = _buffer + _buffer_pos;
+      if (_indent_cache_len > 0)
+      {
+        int remaining = total_chars;
+        while (remaining >= _indent_cache_len)
+        {
+          memcpy(dest, _indent_cache, static_cast<size_t>(_indent_cache_len) * sizeof(TJCHAR));
+          dest += _indent_cache_len;
+          remaining -= _indent_cache_len;
+        }
+        if (remaining > 0)
+        {
+          memcpy(dest, _indent_cache, static_cast<size_t>(remaining) * sizeof(TJCHAR));
+        }
+      }
+      else
+      {
+        const size_t copy_bytes = static_cast<size_t>(_indent_len) * sizeof(TJCHAR);
+        for (unsigned int i = 0; i < indent_depth; ++i)
+        {
+          memcpy(dest, _indent, copy_bytes);
+          dest += _indent_len;
+        }
+      }
+      _buffer_pos += total_chars;
+    }
+
+    inline bool append_indent(unsigned int indent_depth)
+    {
+      if (indent_depth == 0 || nullptr == _indent || _indent_len <= 0)
+      {
+        return true;
+      }
+
+      const int total_chars = static_cast<int>(indent_depth) * _indent_len;
+      if (!reserve(total_chars))
+      {
+        return false;
+      }
+      append_indent_unchecked(indent_depth, total_chars);
+      return true;
+    }
+
+    inline bool append_member_prefix(unsigned int indent_depth, const TJCHAR* key, int key_len)
+    {
+      const int indent_chars = (indent_depth > 0 && _indent != nullptr && _indent_len > 0)
+        ? (static_cast<int>(indent_depth) * _indent_len)
+        : 0;
+      const int total_chars = indent_chars + _key_quote_len + key_len + _key_quote_len + _key_separator_len;
+      if (!reserve(total_chars))
+      {
+        return false;
+      }
+
+      if (indent_chars > 0)
+      {
+        append_indent_unchecked(indent_depth, indent_chars);
+      }
+
+      if (_key_quote_len == 1)
+      {
+        _buffer[_buffer_pos++] = _key_quote[0];
+      }
+      else if (_key_quote_len > 1)
+      {
+        append_chars_unchecked(_key_quote, _key_quote_len);
+      }
+
+      if (key != nullptr && key_len > 0)
+      {
+        append_chars_unchecked(key, key_len);
+      }
+
+      if (_key_quote_len == 1)
+      {
+        _buffer[_buffer_pos++] = _key_quote[0];
+      }
+      else if (_key_quote_len > 1)
+      {
+        append_chars_unchecked(_key_quote, _key_quote_len);
+      }
+
+      if (_key_separator_len == 1)
+      {
+        _buffer[_buffer_pos++] = _key_separator[0];
+      }
+      else if (_key_separator_len == 2)
+      {
+        _buffer[_buffer_pos++] = _key_separator[0];
+        _buffer[_buffer_pos++] = _key_separator[1];
+      }
+      else if (_key_separator_len > 2)
+      {
+        append_chars_unchecked(_key_separator, _key_separator_len);
+      }
+
+      return true;
+    }
+
+    inline void terminate() noexcept
+    {
+      if (_buffer != nullptr)
+      {
+        _buffer[_buffer_pos] = TJ_NULL_TERMINATOR;
+      }
     }
   };
 
@@ -446,9 +665,11 @@ namespace TinyJSON
   class ParseResult
   {
   public:
-    ParseResult(const parse_options& parse_options) :
+    ParseResult(const parse_options& parse_options, bool use_default_options = false) :
       _exception_message(nullptr),
       _options(parse_options),
+      _shared_options(),
+      _use_default_options(use_default_options),
       _depth(0),
       _source_begin(nullptr),
       _line(-1),
@@ -572,7 +793,7 @@ namespace TinyJSON
 
     const std::shared_ptr<const parse_options>& shared_options() const
     {
-      if (!_shared_options)
+      if (!_use_default_options && !_shared_options)
       {
         _shared_options = std::make_shared<const parse_options>(_options);
       }
@@ -592,6 +813,7 @@ namespace TinyJSON
     char* _exception_message;
     const parse_options& _options;
     mutable std::shared_ptr<const parse_options> _shared_options;
+    bool _use_default_options;
     unsigned int _depth;
     const TJCHAR* _source_begin;
     int _line;
@@ -798,655 +1020,80 @@ namespace TinyJSON
   }
 
 #if TJ_INCLUDE_STDVECTOR != 1
-  ///////////////////////////////////////
-  /// Protected Array class.
-  class TJList
+  static inline TJCHAR tj_fast_tolower(TJCHAR c) noexcept
   {
-  private:
-    static constexpr unsigned int TJ_LIST_INITIAL_CAPACITY = 8u;
+    return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
+      ? static_cast<TJCHAR>(c + ('a' - 'A'))
+      : c;
+  }
 
-  public:
-    TJList()
-      :
-      _values(nullptr),
-      _number_of_items(0),
-      _capacity(TJ_LIST_INITIAL_CAPACITY)
-    {
-    }
-
-    virtual ~TJList()
-    {
-      clean();
-    }
-
-    /// <summary>
-    /// Add an item to our array, grow if needed.
-    /// </summary>
-    /// <param name="value"></param>
-    void add(TJValue* value)
-    {
-      if (nullptr == _values)
-      {
-        //  first time using the array.
-        _values = new TJValue * [_capacity];
-      }
-      while (_number_of_items >= _capacity)
-      {
-        grow();
-      }
-      _values[_number_of_items++] = value;
-    }
-
-    /// <summary>
-    /// Get the size of the array, (not the capacity).
-    /// </summary>
-    /// <returns></returns>
-    unsigned int size() const
-    {
-      return _number_of_items;
-    }
-
-    /// <summary>
-    /// Get a value at an index.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    TJValue* at(unsigned int index) const
-    {
-      return index < _number_of_items ? _values[index] : nullptr;
-    }
-
-    /// <summary>
-    /// Remove an item at a certain position.
-    /// </summary>
-    /// <param name="index"></param>
-    void remove_at(unsigned int index)
-    {
-      if (index >= _number_of_items)
-      {
-        return;
-      }
-      delete _values[index];
-      if (index < _number_of_items - 1)
-      {
-        memmove(&_values[index], &_values[index + 1], (_number_of_items - index - 1) * sizeof(TJValue*));
-      }
-      --_number_of_items;
-    }
-  private:
-    /// <summary>
-    /// The pointers we will take ownership of.
-    /// </summary>
-    TJValue** _values;
-
-    /// <summary>
-    /// The number of items in the array
-    /// </summary>
-    unsigned int _number_of_items;
-
-    /// <summary>
-    /// The capacity
-    /// </summary>
-    unsigned int _capacity;
-
-    /// <summary>
-    /// Delete all the pointers in the array and the array itself.
-    /// </summary>
-    void clean()
-    {
-      if (nullptr == _values)
-      {
-        return;
-      }
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        delete _values[i];
-      }
-      delete[] _values;
-      _values = nullptr;
-    }
-
-    /// <summary>
-    /// Grow the array by nultiplying the capacity by 2.
-    /// </summary>
-    void grow()
-    {
-      _capacity = _capacity << 1;
-
-      // create the new container
-      TJValue** temp_values = new TJValue * [_capacity];
-
-      // just move the data from one to the other as we wil take ownership of it.
-      memcpy(temp_values, _values, _number_of_items * sizeof(TJValue*));
-
-      // clean up the old value and point it to the temp value.
-      delete[] _values;
-      _values = temp_values;
-    }
-
-    // no copies.
-    TJList(const TJList&) = delete;
-    TJList& operator=(const TJList&) = delete;
-    TJList& operator=(TJList&&) = delete;
-  };
-
-  ///////////////////////////////////////
-  /// Protected Dictionary class.
-  class TJDictionary
+  static bool tj_keys_equal_cs(const TJCHAR* s1, const TJCHAR* s2) noexcept
   {
-  private:
-    static constexpr unsigned int TJ_HASH_EMPTY = 0xFFFFFFFFu;
-    static constexpr unsigned int TJ_DICT_INITIAL_CAPACITY = 8u;
-    static constexpr unsigned int TJ_DICT_HASH_THRESHOLD = 8u;
-
-  public:
-    TJDictionary()
-      :
-      _values(nullptr),
-      _hash_table_cs(nullptr),
-      _hash_table_ci(nullptr),
-      _number_of_items(0),
-      _capacity(TJ_DICT_INITIAL_CAPACITY),
-      _hash_capacity_cs(0),
-      _hash_count_cs(0),
-      _hash_capacity_ci(0),
-      _hash_count_ci(0)
+#if TJ_USE_CHAR == 1
+    return std::strcmp(s1, s2) == 0;
+#else
+    while (*s1 == *s2)
     {
-    }
-
-    virtual ~TJDictionary()
-    {
-      clean();
-    }
-
-    /// <summary>
-    /// Remove a value by its case-sensitive key.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <returns></returns>
-    bool pop(const TJCHAR* key)
-    {
-      if (nullptr == key || nullptr == _values || _number_of_items == 0)
+      if (*s1 == TJ_NULL_TERMINATOR)
       {
-        return false;
-      }
-
-      const unsigned int value_index = find_index_cs(key);
-      if (value_index == TJ_HASH_EMPTY)
-      {
-        return false;
-      }
-
-      // Delete the removed member and shift the remaining pointers to preserve insertion order.
-      delete _values[value_index];
-      if (value_index + 1 < _number_of_items)
-      {
-        memmove(
-          &_values[value_index],
-          &_values[value_index + 1],
-          (_number_of_items - value_index - 1) * sizeof(TJMember*));
-      }
-      --_number_of_items;
-
-      // Invalidate the lazy case-insensitive index if it was built.
-      free_hash_table_ci();
-
-      // Rebuild the case-sensitive hash table in place so all shifted indices stay exact.
-      if (nullptr != _hash_table_cs)
-      {
-        rebuild_hash_table_cs();
-      }
-      return true;
-    }
-
-    /// <summary>
-    /// Initialise the backing storage.
-    /// We only do it when needed.
-    /// </summary>
-    void initialise()
-    {
-      _values = new TJMember * [_capacity];
-      _number_of_items = 0;
-    }
-
-    /// <summary>
-    /// Set a value in our dictionary, if the value exists (by name)
-    /// we will replace the old value with the new value.
-    /// </summary>
-    void set(TJMember* value, const parse_options& options)
-    {
-      if (set_or_replace(value))
-      {
-        options.callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
-      }
-    }
-
-    /// <summary>
-    /// Set a value in our dictionary, if the value exists (by name)
-    /// we will replace the old value with the new value.
-    /// </summary>
-    /// <returns>True if an existing value was replaced.</returns>
-    bool set_or_replace(TJMember* value)
-    {
-      if (nullptr == _values)
-      {
-        initialise();
-      }
-
-      const TJCHAR* key = value->name();
-      if (nullptr == key)
-      {
-        if (_number_of_items == _capacity)
-        {
-          grow_values();
-        }
-        _values[_number_of_items++] = value;
-        return false;
-      }
-
-      // Check if the key already exists; if it does, replace the member in place.
-      const unsigned int existing_index = find_index_cs(key);
-      if (existing_index != TJ_HASH_EMPTY)
-      {
-        if (_values[existing_index] != value)
-        {
-          delete _values[existing_index];
-          _values[existing_index] = value;
-        }
         return true;
       }
-
-      // Append the new member while preserving insertion order.
-      if (_number_of_items == _capacity)
-      {
-        grow_values();
-      }
-      const unsigned int value_index = _number_of_items++;
-      _values[value_index] = value;
-
-      // Maintain the case-sensitive hash table once we exceed the small-object threshold.
-      if (nullptr != _hash_table_cs)
-      {
-        insert_hash_cs(key, value_index);
-      }
-      else if (_number_of_items > TJ_DICT_HASH_THRESHOLD)
-      {
-        allocate_and_build_hash_table_cs(TJ_DICT_HASH_THRESHOLD << 1);
-      }
-
-      // Only maintain the case-insensitive hash table if it has already been lazily created.
-      if (nullptr != _hash_table_ci)
-      {
-        insert_hash_ci(key, value_index);
-      }
-      return false;
+      ++s1;
+      ++s2;
     }
-
-    /// <summary>
-    /// Get the size of the array (not the capacity).
-    /// </summary>
-    /// <returns></returns>
-    unsigned int size() const
-    {
-      return _number_of_items;
-    }
-
-    /// <summary>
-    /// Get a value at an index.
-    /// </summary>
-    /// <param name="index"></param>
-    /// <returns></returns>
-    TJMember* at(unsigned int index) const
-    {
-      return index < _number_of_items ? _values[index] : nullptr;
-    }
-
-    /// <summary>
-    /// Find a single value by key.
-    /// </summary>
-    /// <param name="key"></param>
-    /// <param name="case_sensitive"></param>
-    /// <returns></returns>
-    TJMember* at(const TJCHAR* key, bool case_sensitive) const
-    {
-      if (nullptr == key || nullptr == _values || _number_of_items == 0)
-      {
-        return nullptr;
-      }
-
-      const unsigned int index = case_sensitive ? find_index_cs(key) : find_index_ci(key);
-      return index != TJ_HASH_EMPTY ? _values[index] : nullptr;
-    }
-
-  private:
-    /// <summary>
-    /// The pointers we will take ownership of, stored in insertion order.
-    /// </summary>
-    TJMember** _values;
-
-    /// <summary>
-    /// Open-addressing hash table storing indices into _values for case-sensitive lookups.
-    /// Allocated lazily once the object grows past TJ_DICT_HASH_THRESHOLD.
-    /// </summary>
-    unsigned int* _hash_table_cs;
-
-    /// <summary>
-    /// Open-addressing hash table storing indices into _values for case-insensitive lookups.
-    /// Allocated lazily on the first case-insensitive lookup past TJ_DICT_HASH_THRESHOLD.
-    /// </summary>
-    mutable unsigned int* _hash_table_ci;
-
-    /// <summary>
-    /// The number of items in the array.
-    /// </summary>
-    unsigned int _number_of_items;
-
-    /// <summary>
-    /// The capacity of the _values array.
-    /// </summary>
-    unsigned int _capacity;
-
-    /// <summary>
-    /// Power-of-two capacity and entry count of _hash_table_cs.
-    /// </summary>
-    unsigned int _hash_capacity_cs;
-    unsigned int _hash_count_cs;
-
-    /// <summary>
-    /// Power-of-two capacity and entry count of _hash_table_ci.
-    /// </summary>
-    mutable unsigned int _hash_capacity_ci;
-    mutable unsigned int _hash_count_ci;
-
-    static inline TJCHAR fast_tolower(TJCHAR c) noexcept
-    {
-      return (c >= static_cast<TJCHAR>('A') && c <= static_cast<TJCHAR>('Z'))
-        ? static_cast<TJCHAR>(c + ('a' - 'A'))
-        : c;
-    }
-
-    static bool keys_equal_cs(const TJCHAR* s1, const TJCHAR* s2) noexcept
-    {
-#if TJ_USE_CHAR == 1
-      return std::strcmp(s1, s2) == 0;
-#else
-      while (*s1 == *s2)
-      {
-        if (*s1 == TJ_NULL_TERMINATOR)
-        {
-          return true;
-        }
-        ++s1;
-        ++s2;
-      }
-      return false;
+    return false;
 #endif
-    }
+  }
 
-    static bool keys_equal_ci(const TJCHAR* s1, const TJCHAR* s2) noexcept
+  static bool tj_keys_equal_ci(const TJCHAR* s1, const TJCHAR* s2) noexcept
+  {
+    while (tj_fast_tolower(*s1) == tj_fast_tolower(*s2))
     {
-      while (fast_tolower(*s1) == fast_tolower(*s2))
+      if (*s1 == TJ_NULL_TERMINATOR)
       {
-        if (*s1 == TJ_NULL_TERMINATOR)
-        {
-          return true;
-        }
-        ++s1;
-        ++s2;
+        return true;
       }
-      return false;
+      ++s1;
+      ++s2;
     }
+    return false;
+  }
 
-    static size_t hash_key_cs(const TJCHAR* key) noexcept
+  static size_t tj_hash_key_cs(const TJCHAR* key) noexcept
+  {
+    typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+    unsigned long long hash = 14695981039346656037ULL;
+    while (*key != TJ_NULL_TERMINATOR)
     {
-      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
-      unsigned long long hash = 14695981039346656037ULL;
-      while (*key != TJ_NULL_TERMINATOR)
-      {
-        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(*key));
-        hash *= 1099511628211ULL;
-        ++key;
-      }
-      return static_cast<size_t>(hash);
+      hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(*key));
+      hash *= 1099511628211ULL;
+      ++key;
     }
+    return static_cast<size_t>(hash);
+  }
 
-    static size_t hash_key_ci(const TJCHAR* key) noexcept
+  static size_t tj_hash_key_ci(const TJCHAR* key) noexcept
+  {
+    typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
+    unsigned long long hash = 14695981039346656037ULL;
+    while (*key != TJ_NULL_TERMINATOR)
     {
-      typedef typename std::make_unsigned<TJCHAR>::type UnsignedTJChar;
-      unsigned long long hash = 14695981039346656037ULL;
-      while (*key != TJ_NULL_TERMINATOR)
-      {
-        hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(fast_tolower(*key)));
-        hash *= 1099511628211ULL;
-        ++key;
-      }
-      return static_cast<size_t>(hash);
+      hash ^= static_cast<unsigned long long>(static_cast<UnsignedTJChar>(tj_fast_tolower(*key)));
+      hash *= 1099511628211ULL;
+      ++key;
     }
+    return static_cast<size_t>(hash);
+  }
 
-    static unsigned int next_power_of_two(unsigned int value) noexcept
+  static unsigned int tj_next_power_of_two(unsigned int value) noexcept
+  {
+    unsigned int cap = 16u;
+    while (cap < value)
     {
-      unsigned int cap = 16u;
-      while (cap < value)
-      {
-        cap <<= 1;
-      }
-      return cap;
+      cap <<= 1;
     }
-
-    /// <summary>
-    /// Delete all the pointers in the array and the hash tables.
-    /// </summary>
-    void clean()
-    {
-      if (nullptr != _values)
-      {
-        for (unsigned int i = 0; i < _number_of_items; ++i)
-        {
-          delete _values[i];
-        }
-        delete[] _values;
-        _values = nullptr;
-      }
-
-      if (nullptr != _hash_table_cs)
-      {
-        delete[] _hash_table_cs;
-        _hash_table_cs = nullptr;
-        _hash_capacity_cs = 0;
-        _hash_count_cs = 0;
-      }
-
-      free_hash_table_ci();
-    }
-
-    void free_hash_table_ci() const
-    {
-      if (nullptr != _hash_table_ci)
-      {
-        delete[] _hash_table_ci;
-        _hash_table_ci = nullptr;
-        _hash_capacity_ci = 0;
-        _hash_count_ci = 0;
-      }
-    }
-
-    /// <summary>
-    /// Grow the _values array by doubling its capacity.
-    /// </summary>
-    void grow_values()
-    {
-      _capacity = _capacity << 1;
-      TJASSERT(_capacity > _number_of_items);
-
-      auto temp_values = new TJMember * [_capacity];
-      memcpy(temp_values, _values, _number_of_items * sizeof(TJMember*));
-      delete[] _values;
-      _values = temp_values;
-    }
-
-    void allocate_and_build_hash_table_cs(unsigned int new_capacity)
-    {
-      delete[] _hash_table_cs;
-      _hash_capacity_cs = new_capacity;
-      _hash_table_cs = new unsigned int[_hash_capacity_cs];
-      rebuild_hash_table_cs();
-    }
-
-    void rebuild_hash_table_cs()
-    {
-      for (unsigned int i = 0; i < _hash_capacity_cs; ++i)
-      {
-        _hash_table_cs[i] = TJ_HASH_EMPTY;
-      }
-      _hash_count_cs = 0;
-      const unsigned int mask = _hash_capacity_cs - 1;
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        const TJCHAR* k = _values[i]->name();
-        if (nullptr == k)
-        {
-          continue;
-        }
-        unsigned int slot = static_cast<unsigned int>(hash_key_cs(k)) & mask;
-        while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-        {
-          slot = (slot + 1) & mask;
-        }
-        _hash_table_cs[slot] = i;
-        ++_hash_count_cs;
-      }
-    }
-
-    void insert_hash_cs(const TJCHAR* key, unsigned int value_index)
-    {
-      if ((_hash_count_cs + 1) * 10u >= _hash_capacity_cs * 7u)
-      {
-        allocate_and_build_hash_table_cs(_hash_capacity_cs << 1);
-        return;
-      }
-      const unsigned int mask = _hash_capacity_cs - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
-      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-      {
-        slot = (slot + 1) & mask;
-      }
-      _hash_table_cs[slot] = value_index;
-      ++_hash_count_cs;
-    }
-
-    void allocate_and_build_hash_table_ci(unsigned int new_capacity) const
-    {
-      delete[] _hash_table_ci;
-      _hash_capacity_ci = new_capacity;
-      _hash_table_ci = new unsigned int[_hash_capacity_ci];
-      for (unsigned int i = 0; i < _hash_capacity_ci; ++i)
-      {
-        _hash_table_ci[i] = TJ_HASH_EMPTY;
-      }
-      _hash_count_ci = 0;
-      const unsigned int mask = _hash_capacity_ci - 1;
-      for (unsigned int i = 0; i < _number_of_items; ++i)
-      {
-        const TJCHAR* k = _values[i]->name();
-        if (nullptr == k)
-        {
-          continue;
-        }
-        unsigned int slot = static_cast<unsigned int>(hash_key_ci(k)) & mask;
-        while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-        {
-          slot = (slot + 1) & mask;
-        }
-        _hash_table_ci[slot] = i;
-        ++_hash_count_ci;
-      }
-    }
-
-    void insert_hash_ci(const TJCHAR* key, unsigned int value_index)
-    {
-      if ((_hash_count_ci + 1) * 10u >= _hash_capacity_ci * 7u)
-      {
-        allocate_and_build_hash_table_ci(_hash_capacity_ci << 1);
-        return;
-      }
-      const unsigned int mask = _hash_capacity_ci - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
-      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-      {
-        slot = (slot + 1) & mask;
-      }
-      _hash_table_ci[slot] = value_index;
-      ++_hash_count_ci;
-    }
-
-    unsigned int find_index_cs(const TJCHAR* key) const
-    {
-      if (nullptr == _hash_table_cs)
-      {
-        for (unsigned int i = 0; i < _number_of_items; ++i)
-        {
-          const TJCHAR* existing_key = _values[i]->name();
-          if (nullptr != existing_key && keys_equal_cs(existing_key, key))
-          {
-            return i;
-          }
-        }
-        return TJ_HASH_EMPTY;
-      }
-
-      const unsigned int mask = _hash_capacity_cs - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_cs(key)) & mask;
-      while (_hash_table_cs[slot] != TJ_HASH_EMPTY)
-      {
-        const unsigned int idx = _hash_table_cs[slot];
-        if (keys_equal_cs(_values[idx]->name(), key))
-        {
-          return idx;
-        }
-        slot = (slot + 1) & mask;
-      }
-      return TJ_HASH_EMPTY;
-    }
-
-    unsigned int find_index_ci(const TJCHAR* key) const
-    {
-      if (nullptr == _hash_table_ci)
-      {
-        if (_number_of_items <= TJ_DICT_HASH_THRESHOLD)
-        {
-          for (unsigned int i = 0; i < _number_of_items; ++i)
-          {
-            const TJCHAR* existing_key = _values[i]->name();
-            if (nullptr != existing_key && keys_equal_ci(existing_key, key))
-            {
-              return i;
-            }
-          }
-          return TJ_HASH_EMPTY;
-        }
-        const unsigned int required_capacity = next_power_of_two((_number_of_items * 10u) / 7u + 1u);
-        allocate_and_build_hash_table_ci(required_capacity);
-      }
-
-      const unsigned int mask = _hash_capacity_ci - 1;
-      unsigned int slot = static_cast<unsigned int>(hash_key_ci(key)) & mask;
-      while (_hash_table_ci[slot] != TJ_HASH_EMPTY)
-      {
-        const unsigned int idx = _hash_table_ci[slot];
-        if (keys_equal_ci(_values[idx]->name(), key))
-        {
-          return idx;
-        }
-        slot = (slot + 1) & mask;
-      }
-      return TJ_HASH_EMPTY;
-    }
-
-    // no copies.
-    TJDictionary(const TJDictionary&) = delete;
-    TJDictionary& operator=(const TJDictionary&) = delete;
-    TJDictionary& operator=(TJDictionary&&) = delete;
-  };
+    return cap;
+  }
 #endif
 
   ///////////////////////////////////////
@@ -1551,119 +1198,36 @@ namespace TinyJSON
 
     /// <summary>
     /// Write an unsigned number's digits and optional leading zeros backwards ending at dest_end.
+    /// Uses a 2-digit lookup table to halve the number of integer divisions.
     /// </summary>
     static void write_unsigned_digits(TJCHAR* dest_end, unsigned long long number, unsigned int number_of_digits, unsigned int number_of_leading_zeros)
     {
+      static const char digits2[201] =
+        "0001020304050607080910111213141516171819"
+        "2021222324252627282930313233343536373839"
+        "4041424344454647484950515253545556575859"
+        "6061626364656667686970717273747576777879"
+        "8081828384858687888990919293949596979899";
+
       TJCHAR* pos = dest_end;
-      for (unsigned int i = 0; i < number_of_digits; ++i)
+      unsigned int remaining = number_of_digits;
+      while (remaining >= 2)
       {
-        *--pos = static_cast<TJCHAR>('0' + static_cast<int>(number % 10));
-        number /= 10;
+        const unsigned int pair = static_cast<unsigned int>(number % 100);
+        number /= 100;
+        pos -= 2;
+        pos[0] = static_cast<TJCHAR>(digits2[pair * 2]);
+        pos[1] = static_cast<TJCHAR>(digits2[pair * 2 + 1]);
+        remaining -= 2;
+      }
+      if (remaining == 1)
+      {
+        *--pos = static_cast<TJCHAR>('0' + static_cast<unsigned int>(number));
       }
       for (unsigned int i = 0; i < number_of_leading_zeros; ++i)
       {
         *--pos = '0';
       }
-    }
-
-    /// <summary>
-    /// 'join' a whole number together with a fraction
-    /// If the number is -12.0045 then
-    ///   - the number is 12
-    ///   - the fraction is 45
-    ///   - the exponent is 4
-    ///   - and it is negative.
-    /// </summary>
-    /// <param name="number">The number we are creating</param>
-    /// <param name="fraction">The whole number part of the fraction</param>
-    /// <param name="fraction_exponent">The length of the fraction, needed for leading zeros.</param>
-    /// <param name="is_negative">If the number is negative or not.</param>
-    /// <returns></returns>
-    static TJCHAR* fast_number_and_fraction_to_string(unsigned long long number, unsigned long long fraction, unsigned int fraction_exponent, bool is_negative)
-    {
-      const unsigned int number_of_digits = number == 0 ? 1 : get_number_of_digits(number);
-      const unsigned int number_of_signs = is_negative ? 1 : 0;
-
-      const unsigned int fraction_digits = fraction == 0 ? 1 : get_number_of_digits(fraction);
-      const unsigned int fraction_leading_zeros = fraction_exponent > fraction_digits ? fraction_exponent - fraction_digits : 0;
-      const unsigned int fraction_len = fraction_leading_zeros + fraction_digits;
-
-      const unsigned int total_len = number_of_signs + number_of_digits + 1 + fraction_len;
-      TJCHAR* final_string = new TJCHAR[total_len + 1];
-
-      unsigned int offset = 0;
-      if (is_negative)
-      {
-        final_string[offset++] = '-';
-      }
-      write_unsigned_digits(final_string + offset + number_of_digits, number, number_of_digits, 0);
-      offset += number_of_digits;
-      final_string[offset++] = '.';
-      write_unsigned_digits(final_string + offset + fraction_len, fraction, fraction_digits, fraction_leading_zeros);
-      offset += fraction_len;
-      final_string[offset] = TJ_NULL_TERMINATOR;
-
-      return final_string;
-    }
-
-    /// <summary>
-    /// 'join' a whole number together with a fraction and add the exponent as well if needed.
-    /// If the number is -12.0045e+12 then
-    ///   - the number is 12
-    ///   - the fraction is 45
-    ///   - the fraction_exponent is 4
-    ///   - the exponent is 12
-    ///   - and the number is negative.
-    /// </summary>
-    /// <param name="number"></param>
-    /// <param name="fraction"></param>
-    /// <param name="fraction_exponent"></param>
-    /// <param name="exponent"></param>
-    /// <param name="is_negative"></param>
-    /// <returns></returns>
-    static TJCHAR* fast_number_fraction_and_exponent_to_string(unsigned long long number, unsigned long long fraction, unsigned int fraction_exponent, int exponent, bool is_negative)
-    {
-      const unsigned int number_of_digits = number == 0 ? 1 : get_number_of_digits(number);
-      const unsigned int number_of_signs = is_negative ? 1 : 0;
-
-      const bool has_fraction = fraction > 0;
-      const unsigned int fraction_digits = has_fraction ? get_number_of_digits(fraction) : 0;
-      const unsigned int fraction_leading_zeros = (has_fraction && fraction_exponent > fraction_digits) ? (fraction_exponent - fraction_digits) : 0;
-      const unsigned int fraction_len = has_fraction ? (1 + fraction_leading_zeros + fraction_digits) : 0;
-
-      const bool exp_is_negative = exponent < 0;
-      const unsigned long long abs_exponent = exp_is_negative
-        ? static_cast<unsigned long long>(-static_cast<long long>(exponent))
-        : static_cast<unsigned long long>(exponent);
-      const unsigned int exp_digits = abs_exponent == 0 ? 1 : get_number_of_digits(abs_exponent);
-      // 'e' + ('-' or '+') + exp_digits
-      const unsigned int exp_len = 2 + exp_digits;
-
-      const unsigned int total_len = number_of_signs + number_of_digits + fraction_len + exp_len;
-      TJCHAR* final_string = new TJCHAR[total_len + 1];
-
-      unsigned int offset = 0;
-      if (is_negative)
-      {
-        final_string[offset++] = '-';
-      }
-      write_unsigned_digits(final_string + offset + number_of_digits, number, number_of_digits, 0);
-      offset += number_of_digits;
-
-      if (has_fraction)
-      {
-        final_string[offset++] = '.';
-        write_unsigned_digits(final_string + offset + fraction_leading_zeros + fraction_digits, fraction, fraction_digits, fraction_leading_zeros);
-        offset += fraction_leading_zeros + fraction_digits;
-      }
-
-      final_string[offset++] = 'e';
-      final_string[offset++] = exp_is_negative ? '-' : '+';
-      write_unsigned_digits(final_string + offset + exp_digits, abs_exponent, exp_digits, 0);
-      offset += exp_digits;
-      final_string[offset] = TJ_NULL_TERMINATOR;
-
-      return final_string;
     }
 
     /// <summary>
@@ -1942,22 +1506,23 @@ namespace TinyJSON
       }
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     static void free_members(TJDICTIONARY* members)
     {
       if (members == nullptr)
       {
         return;
       }
-#if TJ_INCLUDE_STDVECTOR == 1
       for (auto var : *members)
       {
         delete var;
       }
-#endif
       delete members;
       members = nullptr;
     }
+#endif
 
+#if TJ_INCLUDE_STDVECTOR == 1
     static void free_values(TJLIST* values)
     {
       if (values == nullptr)
@@ -1965,15 +1530,14 @@ namespace TinyJSON
         return;
       }
 
-#if TJ_INCLUDE_STDVECTOR == 1
       for (auto var : *values)
       {
         delete var;
       }
-#endif
       delete values;
       values = nullptr;
     }
+#endif
 
     /// <summary>
     /// Fast(ish) Calculate the number of digits in a whole unsigned number.
@@ -2122,51 +1686,6 @@ namespace TinyJSON
       memcpy(buffer + buffer_pos, string_to_add, static_cast<size_t>(length) * sizeof(TJCHAR));
       buffer_pos += length;
       buffer[buffer_pos] = TJ_NULL_TERMINATOR;
-      return true;
-    }
-
-    /// <summary>
-    /// Append indent_depth copies of configuration._indent directly to the dump buffer with zero allocations.
-    /// </summary>
-    static bool add_indent(internal_dump_configuration& configuration, unsigned int indent_depth)
-    {
-      if (indent_depth == 0 || nullptr == configuration._indent || configuration._indent_len <= 0)
-      {
-        return true;
-      }
-
-      const int indent_len = configuration._indent_len;
-      const int total_chars = static_cast<int>(indent_depth) * indent_len;
-      const int needed = configuration._buffer_pos + total_chars + 1;
-      if (needed > configuration._buffer_max_length)
-      {
-        configuration._buffer_max_length = resize_string(configuration._buffer, configuration._buffer_max_length, needed);
-        if (configuration._buffer_max_length == 0)
-        {
-          return false;
-        }
-      }
-
-      TJCHAR* dest = configuration._buffer + configuration._buffer_pos;
-      if (indent_len == 1)
-      {
-        const TJCHAR c = configuration._indent[0];
-        for (int i = 0; i < total_chars; ++i)
-        {
-          dest[i] = c;
-        }
-      }
-      else
-      {
-        const size_t copy_bytes = static_cast<size_t>(indent_len) * sizeof(TJCHAR);
-        for (unsigned int i = 0; i < indent_depth; ++i)
-        {
-          memcpy(dest, configuration._indent, copy_bytes);
-          dest += indent_len;
-        }
-      }
-      configuration._buffer_pos += total_chars;
-      configuration._buffer[configuration._buffer_pos] = TJ_NULL_TERMINATOR;
       return true;
     }
 
@@ -3603,6 +3122,7 @@ namespace TinyJSON
       return try_create_number_from_parts(is_negative, unsigned_whole_number, unsigned_fraction, fraction_exponent, static_cast<int>(exponent), parse_result.shared_options());
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// We are moving the ownership of the TJMember to the array.
     /// If the array is not created we will create it and add the value.
@@ -3620,15 +3140,9 @@ namespace TinyJSON
 
       if (nullptr == member->name())
       {
-#if TJ_INCLUDE_STDVECTOR == 1
         members->push_back(member);
-#else
-        members->set_or_replace(member);
-#endif
         return false;
       }
-
-#if TJ_INCLUDE_STDVECTOR == 1
       else
       {
         auto current = std::find_if(members->begin(), members->end(), [&](TJMember*& elem)
@@ -3644,9 +3158,6 @@ namespace TinyJSON
       }
       members->push_back(member);
       return false;
-#else
-      return members->set_or_replace(member);
-#endif
     }
 
     /// <summary>
@@ -3664,6 +3175,7 @@ namespace TinyJSON
         parse_result.raise(parse_options::message_type::trace, position, TJCHARPREFIX("Duplicate key found, overwriting."));
       }
     }
+#endif
 
     static TJMember* try_read_unquoted_string_and_value(const TJCHAR*& p, ParseResult& parse_result)
     {
@@ -3704,7 +3216,11 @@ namespace TinyJSON
       }
       //  assume no members in that object.
       bool found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
       TJDICTIONARY* members = nullptr;
+#else
+      auto* object = new TJValueObject(parse_result.shared_options());
+#endif
       bool after_string = false;
       bool waiting_for_a_string = false;
       while (*p != TJ_NULL_TERMINATOR)
@@ -3725,7 +3241,11 @@ namespace TinyJSON
           }
           else
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Unknown character.");
             return nullptr;
           }
@@ -3735,12 +3255,23 @@ namespace TinyJSON
           auto comment = try_continue_read_comment(p, parse_result);
           if (comment == nullptr)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             return nullptr;
           }
           TJCHAR* empty_key = nullptr;
           auto member = TJMember::move(empty_key, comment);
+#if TJ_INCLUDE_STDVECTOR == 1
           move_member_to_members(member, members, parse_result, p);
+#else
+          if (object->set_or_replace_member(member))
+          {
+            parse_result.raise(parse_options::message_type::trace, p, TJCHARPREFIX("Duplicate key found, overwriting."));
+          }
+#endif
           // we are NOT waiting for a string, and we are NOT after a string
           // so that we can find the next actual member or comma or end.
         }
@@ -3752,21 +3283,32 @@ namespace TinyJSON
           {
             // ERROR: unexpected end of object, there was a "," after
             //        the last string and we expected a string now, not a close "}"
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Unexpected end of object, there was a ', ' after the last string.");
             return nullptr;
           }
           p++;
 
           // we are done, we found it.
-          // we give the ownership of the members over.
+#if TJ_INCLUDE_STDVECTOR == 1
           return TJValueObject::move(members, parse_result.shared_options());
+#else
+          return object;
+#endif
 
         case TJ_ESCAPE_SINGLE_QUOTATION:
         {
           if (parse_result.options().specification != parse_options::json5_1_0_0)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Single quotes are only allowed in json5_1_0_0 specification.");
             return nullptr;
           }
@@ -3782,7 +3324,11 @@ namespace TinyJSON
           if (after_string && !found_comma)
           {
             // ERROR: expected a comma after the last element
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             parse_result.assign_exception_message(p, "Expected a comma after the last element.");
             return nullptr;
           }
@@ -3800,12 +3346,23 @@ namespace TinyJSON
           if (member == nullptr)
           {
             // ERROR: There was an error reading the name and/or the value
+#if TJ_INCLUDE_STDVECTOR == 1
             free_members(members);
+#else
+            delete object;
+#endif
             return nullptr;
           }
 
           found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
           move_member_to_members(member, members, parse_result, member_start);
+#else
+          if (object->set_or_replace_member(member))
+          {
+            parse_result.raise(parse_options::message_type::trace, member_start, TJCHARPREFIX("Duplicate key found, overwriting."));
+          }
+#endif
 
           after_string = true;
           }
@@ -3815,7 +3372,11 @@ namespace TinyJSON
             if (!after_string)
             {
               // ERROR: found a comma out of order
+#if TJ_INCLUDE_STDVECTOR == 1
               free_members(members);
+#else
+              delete object;
+#endif
               parse_result.assign_exception_message(p, "Found a comma out of order.");
               return nullptr;
             }
@@ -3838,7 +3399,11 @@ namespace TinyJSON
             {
                if (after_string && !found_comma)
                {
+#if TJ_INCLUDE_STDVECTOR == 1
                  free_members(members);
+#else
+                 delete object;
+#endif
                  parse_result.assign_exception_message(p, "Expected a comma after the last element.");
                  return nullptr;
                }
@@ -3853,26 +3418,45 @@ namespace TinyJSON
                auto member = try_read_unquoted_string_and_value(p, parse_result);
                if (member == nullptr)
                {
+#if TJ_INCLUDE_STDVECTOR == 1
                  free_members(members);
+#else
+                 delete object;
+#endif
                  return nullptr;
                }
 
                found_comma = false;
+#if TJ_INCLUDE_STDVECTOR == 1
                move_member_to_members(member, members, parse_result, member_start);
+#else
+               if (object->set_or_replace_member(member))
+               {
+                 parse_result.raise(parse_options::message_type::trace, member_start, TJCHARPREFIX("Duplicate key found, overwriting."));
+               }
+#endif
                after_string = true;
                break;
             }
           }
 
           // ERROR: unknown character
+#if TJ_INCLUDE_STDVECTOR == 1
           free_members(members);
+#else
+          delete object;
+#endif
           parse_result.assign_exception_message(p, "Unknown character.");
           return nullptr;
         }
       }
 
       // ERROR end of the string was found and we didn't find what we needed.
+#if TJ_INCLUDE_STDVECTOR == 1
       free_members(members);
+#else
+      delete object;
+#endif
       parse_result.assign_exception_message(p, "End of the string was found and we didn't find what we needed.");
       return nullptr;
     }
@@ -3892,8 +3476,12 @@ namespace TinyJSON
         return nullptr;
       }
 
+#if TJ_INCLUDE_STDVECTOR == 1
       //  assume no values in that array
       TJLIST* values = nullptr;
+#else
+      auto* array = new TJValueArray(parse_result.shared_options());
+#endif
       bool waiting_for_a_value = true;
       bool found_comma = false;
       while (*p != TJ_NULL_TERMINATOR)
@@ -3914,7 +3502,11 @@ namespace TinyJSON
           }
           else
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             parse_result.assign_exception_message(p, "Unknown character.");
             return nullptr;
           }
@@ -3924,17 +3516,21 @@ namespace TinyJSON
           auto comment = try_continue_read_comment(p, parse_result);
           if (comment == nullptr)
           {
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             return nullptr;
           }
+#if TJ_INCLUDE_STDVECTOR == 1
           if (nullptr == values)
           {
             values = new TJLIST();
           }
-#if TJ_INCLUDE_STDVECTOR == 1
           values->push_back(comment);
 #else
-          values->add(comment);
+          array->append_parsed(comment);
 #endif
           // we are NOT waiting for a value, and we are NOT after a comma
           // so that we can find the next actual element or comma or end.
@@ -3946,21 +3542,32 @@ namespace TinyJSON
           {
             // ERROR: unexpected end of array, there was a "," after
             //        the last value and we expected a value now, not a close "]"
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             parse_result.assign_exception_message(p, "Unexpected end of array, there was a ', ' after the last string.");
             return nullptr;
           }
           p++;
 
           // we are done, we found it.
-          // we give the ownership of the members over.
+#if TJ_INCLUDE_STDVECTOR == 1
           return TJValueArray::move(values, parse_result.shared_options());
+#else
+          return array;
+#endif
 
           TJ_CASE_COMMA
             if (waiting_for_a_value)
             {
               // ERROR: found a comma out of order, (2 commas)
+#if TJ_INCLUDE_STDVECTOR == 1
               free_values(values);
+#else
+              delete array;
+#endif
               parse_result.assign_exception_message(p, "Found a comma out of order, (2 commas).");
               return nullptr;
             }
@@ -3981,9 +3588,14 @@ namespace TinyJSON
           if (value == nullptr)
           {
             // ERROR: unknown character
+#if TJ_INCLUDE_STDVECTOR == 1
             free_values(values);
+#else
+            delete array;
+#endif
             return nullptr;
           }
+#if TJ_INCLUDE_STDVECTOR == 1
           if (nullptr == values)
           {
             values = new TJLIST();
@@ -3996,10 +3608,17 @@ namespace TinyJSON
             parse_result.assign_exception_message(value_start, "We found a value but we expected a comma.");
             return nullptr;
           }
-#if TJ_INCLUDE_STDVECTOR == 1
           values->push_back(value);
 #else
-          values->add(value);
+          if (array->_count > 0 && found_comma == false && !waiting_for_a_value)
+          {
+            // ERROR: We found a value but we expected a comma.
+            delete value;
+            delete array;
+            parse_result.assign_exception_message(value_start, "We found a value but we expected a comma.");
+            return nullptr;
+          }
+          array->append_parsed(value);
 #endif
           waiting_for_a_value = false;
           found_comma = false;
@@ -4008,7 +3627,11 @@ namespace TinyJSON
       }
 
       // ERROR: end of the string was found and we didn't find what we needed.
+#if TJ_INCLUDE_STDVECTOR == 1
       free_values(values);
+#else
+      delete array;
+#endif
       parse_result.assign_exception_message(p, "End of the string was found and we didn't find what we needed.");
       return nullptr;
     }
@@ -4271,13 +3894,47 @@ namespace TinyJSON
     return internal_write_file(file_path, root, write_options);
   }
 
+  static parse_options make_default_json5_parse_options()
+  {
+    parse_options options = {};
+    options.specification = parse_options::json5_1_0_0;
+    return options;
+  }
+
+  static const parse_options& get_default_parse_options()
+  {
+    static const parse_options options = {};
+    return options;
+  }
+
+  static const parse_options& get_default_json5_parse_options()
+  {
+    static const parse_options options = make_default_json5_parse_options();
+    return options;
+  }
+
   /// <summary>
   /// Parse a json file
   /// </summary>
-  /// <param name="source">The source file we are trying to parse.</param>
+  /// <param name="file_path">The source file we are trying to parse.</param>
+  /// <returns></returns>
+  TJValue* TJ::parse_file(const TJCHAR* file_path)
+  {
+    return internal_parse_file(file_path, get_default_parse_options(), true);
+  }
+
+  /// <summary>
+  /// Parse a json file
+  /// </summary>
+  /// <param name="file_path">The source file we are trying to parse.</param>
   /// <param name="parse_options">The option we want to use when parsing this.</param>
   /// <returns></returns>
   TJValue* TJ::parse_file(const TJCHAR* file_path, const parse_options& parse_options)
+  {
+    return internal_parse_file(file_path, parse_options, false);
+  }
+
+  TJValue* TJ::internal_parse_file(const TJCHAR* file_path, const parse_options& parse_options, bool use_default_options)
   {
     // sanity check
     if (nullptr == file_path)
@@ -4331,7 +3988,7 @@ namespace TinyJSON
     try
     {
       // parse the file.
-      auto value = internal_parse(buffer, parse_options);
+      auto value = internal_parse(buffer, parse_options, use_default_options);
 
       // get rid of the buffer
       delete[] buffer;
@@ -4353,18 +4010,46 @@ namespace TinyJSON
   /// Parse a json string
   /// </summary>
   /// <param name="source">The source we are trying to parse.</param>
-  /// <param name="options">The option we want to use when parsing this.</param>
-  /// <returns></parse_options>
+  /// <returns></returns>
+  TJValue* TJ::parse(const TJCHAR* source)
+  {
+    return internal_parse(source, get_default_parse_options(), true);
+  }
+
+  /// <summary>
+  /// Parse a json string
+  /// </summary>
+  /// <param name="source">The source we are trying to parse.</param>
+  /// <param name="parse_options">The option we want to use when parsing this.</param>
+  /// <returns></returns>
   TJValue* TJ::parse(const TJCHAR* source, const parse_options& parse_options)
   {
-    return internal_parse(source, parse_options);
+    return internal_parse(source, parse_options, false);
+  }
+
+  TJValue* TJ::parse5(const TJCHAR* source)
+  {
+    return internal_parse(source, get_default_json5_parse_options(), true);
   }
 
   TJValue* TJ::parse5(const TJCHAR* source, const parse_options& parse_options)
   {
     TinyJSON::parse_options options = parse_options;
     options.specification = TinyJSON::parse_options::json5_1_0_0;
-    return internal_parse(source, options);
+    return internal_parse(source, options, false);
+  }
+
+  /// <summary>
+  /// Return if the given source is valid or not.
+  /// </summary>
+  /// <param name="source"></param>
+  /// <returns></returns>
+  bool TJ::is_valid(const TJCHAR* source)
+  {
+    auto* tj_value = internal_parse(source, get_default_parse_options(), true);
+    auto is_valid = tj_value != nullptr;
+    delete tj_value;
+    return is_valid;
   }
 
   /// <summary>
@@ -4375,7 +4060,7 @@ namespace TinyJSON
   /// <returns></returns>
   bool TJ::is_valid(const TJCHAR* source, const parse_options& parse_options)
   {
-    auto* tj_value = internal_parse(source, parse_options);
+    auto* tj_value = internal_parse(source, parse_options, true);
     auto is_valid = tj_value != nullptr;
     delete tj_value;
     return is_valid;
@@ -4390,8 +4075,13 @@ namespace TinyJSON
   /// <returns></returns>
   TJValue* TJ::internal_parse(const TJCHAR* source, const parse_options& parse_options)
   {
+    return internal_parse(source, parse_options, false);
+  }
+
+  TJValue* TJ::internal_parse(const TJCHAR* source, const parse_options& parse_options, bool use_default_options)
+  {
     // sanity check
-    ParseResult parse_result(parse_options);
+    ParseResult parse_result(parse_options, use_default_options);
     if (nullptr == source)
     {
 
@@ -5019,6 +4709,7 @@ namespace TinyJSON
   void TJValueObject::internal_set_parse_options(const shared_parse_options& options)
   {
     TJValue::internal_set_parse_options(options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr != _members)
     {
       for (unsigned int i = 0; i < _members->size(); ++i)
@@ -5030,6 +4721,16 @@ namespace TinyJSON
         }
       }
     }
+#else
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      auto m = _members[i];
+      if (nullptr != m && nullptr != m->_value)
+      {
+        m->_value->internal_set_parse_options(options);
+      }
+    }
+#endif
   }
 
   void TJValueArray::set_parse_options(const parse_options& options)
@@ -5040,6 +4741,7 @@ namespace TinyJSON
   void TJValueArray::internal_set_parse_options(const shared_parse_options& options)
   {
     TJValue::internal_set_parse_options(options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr != _values)
     {
       for (unsigned int i = 0; i < _values->size(); ++i)
@@ -5051,6 +4753,16 @@ namespace TinyJSON
         }
       }
     }
+#else
+    for (unsigned int i = 0; i < _count; ++i)
+    {
+      auto v = _values[i];
+      if (nullptr != v)
+      {
+        v->internal_set_parse_options(options);
+      }
+    }
+#endif
   }
 
   bool TJValue::is_object() const
@@ -5116,6 +4828,7 @@ namespace TinyJSON
         delete[] configuration._buffer;
         return nullptr;
       }
+      configuration.terminate();
       _last_dump = configuration._buffer;
     }
     break;
@@ -5133,6 +4846,7 @@ namespace TinyJSON
         delete[] configuration._buffer;
         return nullptr;
       }
+      configuration.terminate();
       _last_dump = configuration._buffer;
     }
     break;
@@ -5150,6 +4864,7 @@ namespace TinyJSON
       delete[] configuration._buffer;
       return nullptr;
     }
+    configuration.terminate();
     _last_dump = configuration._buffer;
     return _last_dump;
   }
@@ -5535,105 +5250,201 @@ namespace TinyJSON
   {
     (void)indent_depth;
 
-    // add the quote, (if we have one)
-    if (!TJHelper::add_string_with_length(configuration._value_quote, configuration._value_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-    {
-      configuration._has_error = true;
-      return;
-    }
+    static const char dump_escape_table[256] = {
+      0, 0, 0, 0, 0, 0, 0, 0, 'b', 't', 'n', 0, 'f', 'r', 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, '"', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '/',
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '\\', 0, 0, 0
+    };
+
+    const int quote_len = configuration._value_quote_len;
     if (nullptr == _value)
     {
-      if (!TJHelper::add_string_to_string(TJCHARPREFIX(""), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+      if (quote_len > 0)
       {
-        configuration._has_error = true;
-        return;
-      }
-    }
-    else if (configuration._escape_special_characters)
-    {
-      const TJCHAR* p = _value;
-      const TJCHAR* chunk_start = p;
-      while (*p != TJ_NULL_TERMINATOR)
-      {
-        const TJCHAR* escaped = nullptr;
-        switch (*p)
+        if (!configuration.reserve(quote_len * 2))
         {
-        case TJ_ESCAPE_QUOTATION: // % x22 / ; "    quotation mark  U+0022
-          escaped = TJCHARPREFIX("\\\"");
-          break;
-
-        case TJ_ESCAPE_REVERSE_SOLIDUS: // % x5C / ; \    reverse solidus U + 005C
-          escaped = TJCHARPREFIX("\\\\");
-          break;
-
-        case TJ_ESCAPE_SOLIDUS: // % x2F / ; / solidus         U + 002F
-          escaped = TJCHARPREFIX("\\/");
-          break;
-
-        case TJ_ESCAPE_BACKSPACE: // % x62 / ; b    backspace       U + 0008
-          escaped = TJCHARPREFIX("\\b");
-          break;
-
-        case TJ_ESCAPE_FORM_FEED: // % x66 / ; f    form feed       U + 000C
-          escaped = TJCHARPREFIX("\\f");
-          break;
-
-        case TJ_ESCAPE_LINE_FEED:  // % x6E / ; n    line feed       U + 000A
-          escaped = TJCHARPREFIX("\\n");
-          break;
-
-        case TJ_ESCAPE_CARRIAGE_RETURN:  // % x72 / ; r    carriage return U + 000D
-          escaped = TJCHARPREFIX("\\r");
-          break;
-
-        case TJ_ESCAPE_TAB:  // % x74 / ; t    tab             U + 0009
-          escaped = TJCHARPREFIX("\\t");
-          break;
-
-        default:
-          ++p;
-          continue;
-        }
-
-        if (p > chunk_start)
-        {
-          if (!TJHelper::add_string_with_length(chunk_start, static_cast<int>(p - chunk_start), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-          {
-            configuration._has_error = true;
-            return;
-          }
-        }
-        if (!TJHelper::add_string_with_length(escaped, 2, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-        {
-          configuration._has_error = true;
           return;
         }
+        if (quote_len == 1)
+        {
+          const TJCHAR q = configuration._value_quote[0];
+          configuration.append_char_unchecked(q);
+          configuration.append_char_unchecked(q);
+        }
+        else
+        {
+          configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+          configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+        }
+      }
+      return;
+    }
+
+    if (!configuration._escape_special_characters)
+    {
+      const int len = static_cast<int>(TJHelper::string_length(_value));
+      if (!configuration.reserve(quote_len * 2 + len))
+      {
+        return;
+      }
+      if (quote_len == 1)
+      {
+        configuration.append_char_unchecked(configuration._value_quote[0]);
+      }
+      else if (quote_len > 1)
+      {
+        configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+      }
+      if (len > 0)
+      {
+        configuration.append_chars_unchecked(_value, len);
+      }
+      if (quote_len == 1)
+      {
+        configuration.append_char_unchecked(configuration._value_quote[0]);
+      }
+      else if (quote_len > 1)
+      {
+        configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+      }
+      return;
+    }
+
+    // Fast-scan for the first character that requires escaping.
+    const TJCHAR* p = _value;
+    char esc_char = 0;
+    while (*p != TJ_NULL_TERMINATOR)
+    {
+#if TJ_USE_CHAR == 1
+      esc_char = dump_escape_table[static_cast<unsigned char>(*p)];
+      if (esc_char != 0)
+      {
+        break;
+      }
+#else
+      const unsigned int code = static_cast<unsigned int>(*p);
+      if (code < 256)
+      {
+        esc_char = dump_escape_table[code];
+        if (esc_char != 0)
+        {
+          break;
+        }
+      }
+#endif
+      ++p;
+    }
+
+    // Common fast path: no characters need escaping — emit open quote, body, close quote in one reserve.
+    if (esc_char == 0)
+    {
+      const int len = static_cast<int>(p - _value);
+      if (!configuration.reserve(quote_len * 2 + len))
+      {
+        return;
+      }
+      if (quote_len == 1)
+      {
+        const TJCHAR q = configuration._value_quote[0];
+        configuration.append_char_unchecked(q);
+        if (len > 0)
+        {
+          configuration.append_chars_unchecked(_value, len);
+        }
+        configuration.append_char_unchecked(q);
+      }
+      else
+      {
+        if (quote_len > 0)
+        {
+          configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+        }
+        if (len > 0)
+        {
+          configuration.append_chars_unchecked(_value, len);
+        }
+        if (quote_len > 0)
+        {
+          configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+        }
+      }
+      return;
+    }
+
+    // Slow path: string contains at least one character to escape.
+    const int prefix_len = static_cast<int>(p - _value);
+    if (!configuration.reserve(quote_len + prefix_len + 2))
+    {
+      return;
+    }
+    if (quote_len == 1)
+    {
+      configuration.append_char_unchecked(configuration._value_quote[0]);
+    }
+    else if (quote_len > 1)
+    {
+      configuration.append_chars_unchecked(configuration._value_quote, quote_len);
+    }
+    if (prefix_len > 0)
+    {
+      configuration.append_chars_unchecked(_value, prefix_len);
+    }
+    configuration.append_char_unchecked(TJ_ESCAPE_REVERSE_SOLIDUS);
+    configuration.append_char_unchecked(static_cast<TJCHAR>(esc_char));
+    ++p;
+
+    const TJCHAR* chunk_start = p;
+    while (*p != TJ_NULL_TERMINATOR)
+    {
+      char next_esc = 0;
+#if TJ_USE_CHAR == 1
+      next_esc = dump_escape_table[static_cast<unsigned char>(*p)];
+#else
+      const unsigned int code = static_cast<unsigned int>(*p);
+      if (code < 256)
+      {
+        next_esc = dump_escape_table[code];
+      }
+#endif
+      if (next_esc != 0)
+      {
+        const int chunk_len = static_cast<int>(p - chunk_start);
+        if (!configuration.reserve(chunk_len + 2))
+        {
+          return;
+        }
+        if (chunk_len > 0)
+        {
+          configuration.append_chars_unchecked(chunk_start, chunk_len);
+        }
+        configuration.append_char_unchecked(TJ_ESCAPE_REVERSE_SOLIDUS);
+        configuration.append_char_unchecked(static_cast<TJCHAR>(next_esc));
         ++p;
         chunk_start = p;
+        continue;
       }
-
-      if (p > chunk_start)
-      {
-        if (!TJHelper::add_string_with_length(chunk_start, static_cast<int>(p - chunk_start), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-        {
-          configuration._has_error = true;
-          return;
-        }
-      }
-    }
-    else
-    {
-      if (!TJHelper::add_string_to_string(_value, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-      {
-        configuration._has_error = true;
-        return;
-      }
+      ++p;
     }
 
-    // then close the quote, (if we have one)
-    if (!TJHelper::add_string_with_length(configuration._value_quote, configuration._value_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    const int tail_len = static_cast<int>(p - chunk_start);
+    if (!configuration.reserve(tail_len + quote_len))
     {
-      configuration._has_error = true;
+      return;
+    }
+    if (tail_len > 0)
+    {
+      configuration.append_chars_unchecked(chunk_start, tail_len);
+    }
+    if (quote_len == 1)
+    {
+      configuration.append_char_unchecked(configuration._value_quote[0]);
+    }
+    else if (quote_len > 1)
+    {
+      configuration.append_chars_unchecked(configuration._value_quote, quote_len);
     }
   }
 
@@ -5789,10 +5600,7 @@ namespace TinyJSON
     (void)indent_depth;
 
     // then the word we are after
-    if (!TJHelper::add_string_with_length(_is_true ? TJCHARPREFIX("true") : TJCHARPREFIX("false"), _is_true ? 4 : 5, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-    {
-      configuration._has_error = true;
-    }
+    configuration.append_chars(_is_true ? TJCHARPREFIX("true") : TJCHARPREFIX("false"), _is_true ? 4 : 5);
   }
 
   bool TJValueBoolean::is_true() const
@@ -5874,10 +5682,7 @@ namespace TinyJSON
     (void)indent_depth;
 
     // then the word we are after
-    if (!TJHelper::add_string_with_length(TJCHARPREFIX("null"), 4, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-    {
-      configuration._has_error = true;
-    }
+    configuration.append_chars(TJCHARPREFIX("null"), 4);
   }
 
   bool TJValueNull::is_null() const
@@ -5892,6 +5697,7 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueObject
+#if TJ_INCLUDE_STDVECTOR == 1
   TJValueObject::TJValueObject() noexcept :
     TJValue(ValueType::object_type),
     TJNumberedValues(),
@@ -5921,19 +5727,11 @@ namespace TinyJSON
     if (other._members != nullptr)
     {
       _members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+      _members->reserve(other._members->size());
       for (const auto& member : *other._members)
       {
         _members->push_back(member->clone());
       }
-#else
-      auto size = other._members->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& member = other._members->at(i);
-        _members->set(member->clone(), get_parse_options());
-      }
-#endif
     }
   }
 
@@ -5955,19 +5753,11 @@ namespace TinyJSON
       if (other._members != nullptr)
       {
         _members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+        _members->reserve(other._members->size());
         for (const auto& member : *other._members)
         {
           _members->push_back(member->clone());
         }
-#else
-        auto size = other._members->size();
-        for (unsigned int i = 0; i < size; ++i)
-        {
-          const auto& member = other._members->at(i);
-          _members->set(member->clone(), get_parse_options());
-        }
-#endif
       }
     }
     return *this;
@@ -5978,168 +5768,12 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValue::operator=(std::move(other));
-      TJNumberedValues::operator=(std::move(other)),
+      TJNumberedValues::operator=(std::move(other));
       free_members();
       _members = other._members;
       other._members = nullptr;
     }
     return *this;
-  }
-
-  TJValueObject::~TJValueObject()
-  {
-    free_members();
-  }
-
-  /// <summary>
-  /// Pop a value out of the list of items
-  /// </summary>
-  /// <param name="key"></param>
-  void TJValueObject::pop(const TJCHAR* key)
-  {
-    if (nullptr == _members)
-    {
-      return;
-    }
-#if TJ_INCLUDE_STDVECTOR == 1
-    auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
-      return TJHelper::are_same(key, value->name(), true);
-      });
-    if (it != _members->end())
-    {
-      delete* it;
-      _members->erase(it);
-    }
-#else
-    _members->pop(key);
-#endif
-    TJNumberedValues::reset_number_of_items();
-  }
-
-  /// <summary>
-  /// Set the value of a string.
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_string(const TJCHAR* key, const TJCHAR* value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_string = TJValueString::create(value, _parse_options);
-    member->move_value(value_string);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value to null.
-  /// </summary>
-  /// <param name="key"></param>
-  /// <returns></returns>
-  void TJValueObject::set_null(const TJCHAR* key)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_null = new TJValueNull(_parse_options);
-    member->move_value(value_null);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a ... value
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set(const TJCHAR* key, const TJValue* value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    auto clone = value->clone();
-    member->move_value(clone);
-    move_member_to_members(member);
-  }
-
-  void TJValueObject::set(const TJCHAR* key, TJValue&& value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    auto moved = value.internal_move();
-    member->move_value(moved);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a number
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_number(const TJCHAR* key, long long value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_int = new TJValueNumberInt(value, _parse_options);
-    member->move_value(value_int);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value of a number
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_float(const TJCHAR* key, long double value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_number = TJHelper::try_create_number_from_float(value, _parse_options);
-    member->move_value(value_number);
-    move_member_to_members(member);
-  }
-
-  /// <summary>
-  /// Set the value a boolean
-  /// </summary>
-  /// <param name="key"></param>
-  /// <param name="value"></param>
-  /// <returns></returns>
-  void TJValueObject::set_boolean(const TJCHAR* key, bool value)
-  {
-    if (nullptr == _members)
-    {
-      _members = new TJDICTIONARY();
-    }
-
-    auto member = TJMember::create(key, nullptr);
-    TJValue* value_boolean = new TJValueBoolean(value, _parse_options);
-    member->move_value(value_boolean);
-    move_member_to_members(member);
   }
 
   TJValueObject* TJValueObject::move(TJDICTIONARY*& members)
@@ -6164,6 +5798,635 @@ namespace TinyJSON
     object->_members = members;
     members = nullptr;
     return object;
+  }
+#else
+  TJValueObject::TJValueObject() noexcept :
+    TJValue(ValueType::object_type),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const parse_options& options) :
+    TJValue(ValueType::object_type, options),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const shared_parse_options& options) noexcept :
+    TJValue(ValueType::object_type, options),
+    TJNumberedValues(),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+  }
+
+  TJValueObject::TJValueObject(const TJValueObject& other) :
+    TJValue(other),
+    TJNumberedValues(other),
+    _members(_inline_members),
+    _hash_table_cs(nullptr),
+    _hash_table_ci(nullptr),
+    _member_count(0),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(0),
+    _hash_count_cs(0),
+    _hash_capacity_ci(0),
+    _hash_count_ci(0)
+  {
+    if (other._member_count > 0)
+    {
+      reserve_members(other._member_count);
+      for (unsigned int i = 0; i < other._member_count; ++i)
+      {
+        _members[i] = other._members[i]->clone();
+      }
+      _member_count = other._member_count;
+      if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+      {
+        const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+        allocate_and_build_hash_table_cs(hash_cap);
+      }
+    }
+  }
+
+  TJValueObject::TJValueObject(TJValueObject&& other) noexcept :
+    TJValue(std::move(other)),
+    TJNumberedValues(std::move(other)),
+    _members(_inline_members),
+    _hash_table_cs(other._hash_table_cs),
+    _hash_table_ci(other._hash_table_ci),
+    _member_count(other._member_count),
+    _member_capacity(TJ_OBJECT_INLINE_CAPACITY),
+    _hash_capacity_cs(other._hash_capacity_cs),
+    _hash_count_cs(other._hash_count_cs),
+    _hash_capacity_ci(other._hash_capacity_ci),
+    _hash_count_ci(other._hash_count_ci)
+  {
+    if (other._members == other._inline_members)
+    {
+      if (_member_count > 0)
+      {
+        std::memcpy(_inline_members, other._inline_members, _member_count * sizeof(TJMember*));
+      }
+    }
+    else
+    {
+      _members = other._members;
+      _member_capacity = other._member_capacity;
+      other._members = other._inline_members;
+      other._member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+    }
+    other._member_count = 0;
+    other._hash_table_cs = nullptr;
+    other._hash_table_ci = nullptr;
+    other._hash_capacity_cs = 0;
+    other._hash_count_cs = 0;
+    other._hash_capacity_ci = 0;
+    other._hash_count_ci = 0;
+  }
+
+  TJValueObject& TJValueObject::operator=(const TJValueObject& other)
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(other);
+      TJNumberedValues::operator=(other);
+      free_members();
+      if (other._member_count > 0)
+      {
+        reserve_members(other._member_count);
+        for (unsigned int i = 0; i < other._member_count; ++i)
+        {
+          _members[i] = other._members[i]->clone();
+        }
+        _member_count = other._member_count;
+        if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+        {
+          const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+          allocate_and_build_hash_table_cs(hash_cap);
+        }
+      }
+    }
+    return *this;
+  }
+
+  TJValueObject& TJValueObject::operator=(TJValueObject&& other) noexcept
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(std::move(other));
+      TJNumberedValues::operator=(std::move(other));
+      free_members();
+      _member_count = other._member_count;
+      _hash_table_cs = other._hash_table_cs;
+      _hash_table_ci = other._hash_table_ci;
+      _hash_capacity_cs = other._hash_capacity_cs;
+      _hash_count_cs = other._hash_count_cs;
+      _hash_capacity_ci = other._hash_capacity_ci;
+      _hash_count_ci = other._hash_count_ci;
+      if (other._members == other._inline_members)
+      {
+        if (_member_count > 0)
+        {
+          std::memcpy(_inline_members, other._inline_members, _member_count * sizeof(TJMember*));
+        }
+        _members = _inline_members;
+        _member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+      }
+      else
+      {
+        _members = other._members;
+        _member_capacity = other._member_capacity;
+        other._members = other._inline_members;
+        other._member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+      }
+      other._member_count = 0;
+      other._hash_table_cs = nullptr;
+      other._hash_table_ci = nullptr;
+      other._hash_capacity_cs = 0;
+      other._hash_count_cs = 0;
+      other._hash_capacity_ci = 0;
+      other._hash_count_ci = 0;
+    }
+    return *this;
+  }
+
+  void TJValueObject::grow_members()
+  {
+    const unsigned int new_capacity = _member_capacity << 1;
+    TJASSERT(new_capacity > _member_count);
+    auto temp_members = new TJMember * [new_capacity];
+    if (_member_count > 0)
+    {
+      std::memcpy(temp_members, _members, _member_count * sizeof(TJMember*));
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+    }
+    _members = temp_members;
+    _member_capacity = new_capacity;
+  }
+
+  void TJValueObject::reserve_members(unsigned int required_capacity)
+  {
+    if (required_capacity <= _member_capacity)
+    {
+      return;
+    }
+    unsigned int new_capacity = _member_capacity;
+    while (new_capacity < required_capacity)
+    {
+      new_capacity <<= 1;
+    }
+    auto temp_members = new TJMember * [new_capacity];
+    if (_member_count > 0)
+    {
+      std::memcpy(temp_members, _members, _member_count * sizeof(TJMember*));
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+    }
+    _members = temp_members;
+    _member_capacity = new_capacity;
+  }
+
+  void TJValueObject::free_hash_table_ci() const
+  {
+    if (nullptr != _hash_table_ci)
+    {
+      delete[] _hash_table_ci;
+      _hash_table_ci = nullptr;
+      _hash_capacity_ci = 0;
+      _hash_count_ci = 0;
+    }
+  }
+
+  void TJValueObject::allocate_and_build_hash_table_cs(unsigned int new_capacity)
+  {
+    delete[] _hash_table_cs;
+    _hash_capacity_cs = new_capacity;
+    _hash_table_cs = new unsigned int[_hash_capacity_cs];
+    rebuild_hash_table_cs();
+  }
+
+  void TJValueObject::rebuild_hash_table_cs()
+  {
+    for (unsigned int i = 0; i < _hash_capacity_cs; ++i)
+    {
+      _hash_table_cs[i] = TJ_OBJECT_HASH_EMPTY;
+    }
+    _hash_count_cs = 0;
+    const unsigned int mask = _hash_capacity_cs - 1;
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      const TJCHAR* k = _members[i]->name();
+      if (nullptr == k)
+      {
+        continue;
+      }
+      unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(k)) & mask;
+      while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_cs[slot] = i;
+      ++_hash_count_cs;
+    }
+  }
+
+  void TJValueObject::insert_hash_cs(const TJCHAR* key, unsigned int value_index)
+  {
+    if ((_hash_count_cs + 1) * 10u >= _hash_capacity_cs * 7u)
+    {
+      allocate_and_build_hash_table_cs(_hash_capacity_cs << 1);
+      return;
+    }
+    const unsigned int mask = _hash_capacity_cs - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(key)) & mask;
+    while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      slot = (slot + 1) & mask;
+    }
+    _hash_table_cs[slot] = value_index;
+    ++_hash_count_cs;
+  }
+
+  void TJValueObject::allocate_and_build_hash_table_ci(unsigned int new_capacity) const
+  {
+    delete[] _hash_table_ci;
+    _hash_capacity_ci = new_capacity;
+    _hash_table_ci = new unsigned int[_hash_capacity_ci];
+    for (unsigned int i = 0; i < _hash_capacity_ci; ++i)
+    {
+      _hash_table_ci[i] = TJ_OBJECT_HASH_EMPTY;
+    }
+    _hash_count_ci = 0;
+    const unsigned int mask = _hash_capacity_ci - 1;
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      const TJCHAR* k = _members[i]->name();
+      if (nullptr == k)
+      {
+        continue;
+      }
+      unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(k)) & mask;
+      while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+      {
+        slot = (slot + 1) & mask;
+      }
+      _hash_table_ci[slot] = i;
+      ++_hash_count_ci;
+    }
+  }
+
+  void TJValueObject::insert_hash_ci(const TJCHAR* key, unsigned int value_index)
+  {
+    if ((_hash_count_ci + 1) * 10u >= _hash_capacity_ci * 7u)
+    {
+      allocate_and_build_hash_table_ci(_hash_capacity_ci << 1);
+      return;
+    }
+    const unsigned int mask = _hash_capacity_ci - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(key)) & mask;
+    while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      slot = (slot + 1) & mask;
+    }
+    _hash_table_ci[slot] = value_index;
+    ++_hash_count_ci;
+  }
+
+  unsigned int TJValueObject::find_index_cs(const TJCHAR* key) const
+  {
+    if (nullptr == _hash_table_cs)
+    {
+      for (unsigned int i = 0; i < _member_count; ++i)
+      {
+        const TJCHAR* existing_key = _members[i]->name();
+        if (nullptr != existing_key && tj_keys_equal_cs(existing_key, key))
+        {
+          return i;
+        }
+      }
+      return TJ_OBJECT_HASH_EMPTY;
+    }
+
+    const unsigned int mask = _hash_capacity_cs - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_cs(key)) & mask;
+    while (_hash_table_cs[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      const unsigned int idx = _hash_table_cs[slot];
+      if (tj_keys_equal_cs(_members[idx]->name(), key))
+      {
+        return idx;
+      }
+      slot = (slot + 1) & mask;
+    }
+    return TJ_OBJECT_HASH_EMPTY;
+  }
+
+  unsigned int TJValueObject::find_index_ci(const TJCHAR* key) const
+  {
+    if (nullptr == _hash_table_ci)
+    {
+      if (_member_count <= TJ_OBJECT_INLINE_CAPACITY)
+      {
+        for (unsigned int i = 0; i < _member_count; ++i)
+        {
+          const TJCHAR* existing_key = _members[i]->name();
+          if (nullptr != existing_key && tj_keys_equal_ci(existing_key, key))
+          {
+            return i;
+          }
+        }
+        return TJ_OBJECT_HASH_EMPTY;
+      }
+      const unsigned int required_capacity = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+      allocate_and_build_hash_table_ci(required_capacity);
+    }
+
+    const unsigned int mask = _hash_capacity_ci - 1;
+    unsigned int slot = static_cast<unsigned int>(tj_hash_key_ci(key)) & mask;
+    while (_hash_table_ci[slot] != TJ_OBJECT_HASH_EMPTY)
+    {
+      const unsigned int idx = _hash_table_ci[slot];
+      if (tj_keys_equal_ci(_members[idx]->name(), key))
+      {
+        return idx;
+      }
+      slot = (slot + 1) & mask;
+    }
+    return TJ_OBJECT_HASH_EMPTY;
+  }
+
+  bool TJValueObject::set_or_replace_member(TJMember* member)
+  {
+    const TJCHAR* key = member->name();
+    if (nullptr == key)
+    {
+      if (_member_count == _member_capacity)
+      {
+        grow_members();
+      }
+      _members[_member_count++] = member;
+      return false;
+    }
+
+    const unsigned int existing_index = find_index_cs(key);
+    if (existing_index != TJ_OBJECT_HASH_EMPTY)
+    {
+      if (_members[existing_index] != member)
+      {
+        delete _members[existing_index];
+        _members[existing_index] = member;
+      }
+      return true;
+    }
+
+    if (_member_count == _member_capacity)
+    {
+      grow_members();
+    }
+    const unsigned int value_index = _member_count++;
+    _members[value_index] = member;
+
+    if (nullptr != _hash_table_cs)
+    {
+      insert_hash_cs(key, value_index);
+    }
+    else if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+    {
+      allocate_and_build_hash_table_cs(TJ_OBJECT_INLINE_CAPACITY << 1);
+    }
+
+    if (nullptr != _hash_table_ci)
+    {
+      insert_hash_ci(key, value_index);
+    }
+    return false;
+  }
+#endif
+
+  TJValueObject::~TJValueObject()
+  {
+    free_members();
+  }
+
+  /// <summary>
+  /// Pop a value out of the list of items
+  /// </summary>
+  /// <param name="key"></param>
+  void TJValueObject::pop(const TJCHAR* key)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      return;
+    }
+    auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
+      return TJHelper::are_same(key, value->name(), true);
+      });
+    if (it != _members->end())
+    {
+      delete* it;
+      _members->erase(it);
+    }
+#else
+    if (nullptr == key || _member_count == 0)
+    {
+      return;
+    }
+
+    const unsigned int value_index = find_index_cs(key);
+    if (value_index == TJ_OBJECT_HASH_EMPTY)
+    {
+      return;
+    }
+
+    delete _members[value_index];
+    if (value_index + 1 < _member_count)
+    {
+      std::memmove(
+        &_members[value_index],
+        &_members[value_index + 1],
+        (_member_count - value_index - 1) * sizeof(TJMember*));
+    }
+    --_member_count;
+
+    free_hash_table_ci();
+    if (nullptr != _hash_table_cs)
+    {
+      rebuild_hash_table_cs();
+    }
+#endif
+    TJNumberedValues::reset_number_of_items();
+  }
+
+  /// <summary>
+  /// Set the value of a string.
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_string(const TJCHAR* key, const TJCHAR* value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_string = TJValueString::create(value, _parse_options);
+    member->move_value(value_string);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value to null.
+  /// </summary>
+  /// <param name="key"></param>
+  /// <returns></returns>
+  void TJValueObject::set_null(const TJCHAR* key)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_null = new TJValueNull(_parse_options);
+    member->move_value(value_null);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a ... value
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set(const TJCHAR* key, const TJValue* value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    auto clone = value->clone();
+    member->move_value(clone);
+    move_member_to_members(member);
+  }
+
+  void TJValueObject::set(const TJCHAR* key, TJValue&& value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    auto moved = value.internal_move();
+    member->move_value(moved);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a number
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_number(const TJCHAR* key, long long value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_int = new TJValueNumberInt(value, _parse_options);
+    member->move_value(value_int);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value of a number
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_float(const TJCHAR* key, long double value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_number = TJHelper::try_create_number_from_float(value, _parse_options);
+    member->move_value(value_number);
+    move_member_to_members(member);
+  }
+
+  /// <summary>
+  /// Set the value a boolean
+  /// </summary>
+  /// <param name="key"></param>
+  /// <param name="value"></param>
+  /// <returns></returns>
+  void TJValueObject::set_boolean(const TJCHAR* key, bool value)
+  {
+#if TJ_INCLUDE_STDVECTOR == 1
+    if (nullptr == _members)
+    {
+      _members = new TJDICTIONARY();
+    }
+#endif
+
+    auto member = TJMember::create(key, nullptr);
+    TJValue* value_boolean = new TJValueBoolean(value, _parse_options);
+    member->move_value(value_boolean);
+    move_member_to_members(member);
   }
 
   void TJValueObject::raise_key_not_found(const TJCHAR* key, bool is_strict) const
@@ -6303,36 +6566,34 @@ namespace TinyJSON
 
   void TJValueObject::set_raw_floats(const TJCHAR* key, const std::vector<long double>& values)
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       _members = new TJDICTIONARY();
     }
+#endif
 
     auto member = TJMember::create(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
-    for (const auto& value : values)
-    {
-      array->add_float(value);
-    }
+    array->add_floats(values);
     member->move_value(value_array);
     move_member_to_members(member);
   }
 
   void TJValueObject::set_raw_numbers(const TJCHAR* key, const std::vector<long long>& values)
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       _members = new TJDICTIONARY();
     }
+#endif
 
     auto member = TJMember::create(key, nullptr);
     TJValue* value_array = new TJValueArray(_parse_options);
     auto array = reinterpret_cast<TJValueArray*>(value_array);
-    for (const auto& value : values)
-    {
-      array->add_number(value);
-    }
+    array->add_numbers(values);
     member->move_value(value_array);
     move_member_to_members(member);
   }
@@ -6350,25 +6611,33 @@ namespace TinyJSON
   TJValue* TJValueObject::internal_clone() const
   {
     auto object = new TJValueObject(_parse_options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members != nullptr)
     {
       auto members = new TJDICTIONARY();
-#if TJ_INCLUDE_STDVECTOR == 1
+      members->reserve(_members->size());
       for (const auto& member : *_members)
       {
         members->push_back(member->clone());
       }
-#else
-      auto size = _members->size();
-      const parse_options& options = get_parse_options();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& member = _members->at(i);
-        members->set(member->clone(), options);
-      }
-#endif
       object->_members = members;
     }
+#else
+    if (_member_count > 0)
+    {
+      object->reserve_members(_member_count);
+      for (unsigned int i = 0; i < _member_count; ++i)
+      {
+        object->_members[i] = _members[i]->clone();
+      }
+      object->_member_count = _member_count;
+      if (_member_count > TJ_OBJECT_INLINE_CAPACITY)
+      {
+        const unsigned int hash_cap = tj_next_power_of_two((_member_count * 10u) / 7u + 1u);
+        object->allocate_and_build_hash_table_cs(hash_cap);
+      }
+    }
+#endif
     return object;
   }
 
@@ -6394,92 +6663,78 @@ namespace TinyJSON
 
   void TJValueObject::internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const
   {
-    // open it
-    if (!TJHelper::add_char_to_string('{', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    const unsigned int number_of_elements = get_number_of_elements();
+    const bool is_indented = (configuration._formatting == formatting::indented);
+
+    if (number_of_elements == 0)
     {
-      configuration._has_error = true;
+      if (!configuration.append_char('{'))
+      {
+        return;
+      }
+      if (is_indented && !configuration.append_indent(indent_depth))
+      {
+        return;
+      }
+      configuration.append_char('}');
       return;
     }
 
-    const unsigned int number_of_elements = get_number_of_elements();
-    if (number_of_elements > 0)
+    const bool is_minify = (configuration._formatting == formatting::minify);
+    const unsigned int child_indent_depth = is_indented ? (indent_depth + 1) : 0;
+
+    if (is_indented)
     {
-      const bool is_indented = (configuration._formatting == formatting::indented);
-      const bool is_minify = (configuration._formatting == formatting::minify);
-      const unsigned int child_indent_depth = indent_depth + 1;
-
-      if (is_indented)
+      if (!configuration.reserve(2))
       {
-        if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-        {
-          configuration._has_error = true;
-          return;
-        }
+        return;
       }
-
-      // Precompute the last emitted element index once in O(1)/O(N) so we never scan ahead per item.
-      int last_emitted_index = static_cast<int>(number_of_elements) - 1;
-      if (is_minify)
+      configuration.append_char_unchecked('{');
+      configuration.append_char_unchecked(TJ_ESCAPE_LINE_FEED);
+    }
+    else
+    {
+      if (!configuration.append_char('{'))
       {
-        while (last_emitted_index >= 0)
-        {
-#if TJ_INCLUDE_STDVECTOR == 1
-          const TJMember* m = (*_members)[static_cast<size_t>(last_emitted_index)];
-#else
-          const TJMember* m = _members->at(static_cast<unsigned int>(last_emitted_index));
-#endif
-          if (!m->value()->is_comment())
-          {
-            break;
-          }
-          --last_emitted_index;
-        }
+        return;
       }
+    }
 
-      for (unsigned int i = 0; i < number_of_elements; ++i)
+    // Precompute the last emitted element index once in O(1)/O(N) so we never scan ahead per item.
+    int last_emitted_index = static_cast<int>(number_of_elements) - 1;
+    if (is_minify)
+    {
+      while (last_emitted_index >= 0)
       {
 #if TJ_INCLUDE_STDVECTOR == 1
-        const TJMember* member = (*_members)[i];
+        const TJMember* m = (*_members)[static_cast<size_t>(last_emitted_index)];
 #else
-        const TJMember* member = _members->at(i);
+        const TJMember* m = _members[static_cast<unsigned int>(last_emitted_index)];
 #endif
-        if (member->value()->is_comment())
+        if (!m->value()->is_comment())
         {
-          if (is_minify)
-          {
-            continue;
-          }
+          break;
+        }
+        --last_emitted_index;
+      }
+    }
 
-          if (!TJHelper::add_indent(configuration, child_indent_depth))
-          {
-            configuration._has_error = true;
-            return;
-          }
-
-          member->value()->internal_dump(configuration, child_indent_depth);
-          if (configuration._has_error)
-          {
-            return;
-          }
-
-          if (is_indented)
-          {
-            if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-            {
-              configuration._has_error = true;
-              return;
-            }
-          }
+    for (unsigned int i = 0; i < number_of_elements; ++i)
+    {
+#if TJ_INCLUDE_STDVECTOR == 1
+      const TJMember* member = (*_members)[i];
+#else
+      const TJMember* member = _members[i];
+#endif
+      if (member->value()->is_comment())
+      {
+        if (is_minify)
+        {
           continue;
         }
 
-        if (!TJHelper::add_indent(configuration, child_indent_depth) ||
-          !TJHelper::add_string_with_length(configuration._key_quote, configuration._key_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_to_string(member->name(), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_with_length(configuration._key_quote, configuration._key_quote_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length) ||
-          !TJHelper::add_string_with_length(configuration._key_separator, configuration._key_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+        if (!configuration.append_indent(child_indent_depth))
         {
-          configuration._has_error = true;
           return;
         }
 
@@ -6489,29 +6744,83 @@ namespace TinyJSON
           return;
         }
 
-        if (static_cast<int>(i) < last_emitted_index)
+        if (is_indented)
         {
-          if (!TJHelper::add_string_with_length(configuration._item_separator, configuration._item_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          if (!configuration.append_char(TJ_ESCAPE_LINE_FEED))
           {
-            configuration._has_error = true;
             return;
           }
         }
-        if (is_indented)
+        continue;
+      }
+
+      const TJCHAR* member_name = member->name();
+      const int name_len = member_name != nullptr ? static_cast<int>(TJHelper::string_length(member_name)) : 0;
+      if (!configuration.append_member_prefix(child_indent_depth, member_name, name_len))
+      {
+        return;
+      }
+
+      member->value()->internal_dump(configuration, child_indent_depth);
+      if (configuration._has_error)
+      {
+        return;
+      }
+
+      const bool has_separator = (static_cast<int>(i) < last_emitted_index);
+      if (has_separator && is_indented)
+      {
+        if (!configuration.reserve(configuration._item_separator_len + 1))
         {
-          if (!TJHelper::add_char_to_string(TJ_ESCAPE_LINE_FEED, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          return;
+        }
+        if (configuration._item_separator_len == 1)
+        {
+          configuration.append_char_unchecked(configuration._item_separator[0]);
+        }
+        else if (configuration._item_separator_len > 1)
+        {
+          configuration.append_chars_unchecked(configuration._item_separator, configuration._item_separator_len);
+        }
+        configuration.append_char_unchecked(TJ_ESCAPE_LINE_FEED);
+      }
+      else if (has_separator)
+      {
+        if (configuration._item_separator_len == 1)
+        {
+          if (!configuration.append_char(configuration._item_separator[0]))
           {
-            configuration._has_error = true;
             return;
           }
+        }
+        else if (!configuration.append_chars(configuration._item_separator, configuration._item_separator_len))
+        {
+          return;
+        }
+      }
+      else if (is_indented)
+      {
+        if (!configuration.append_char(TJ_ESCAPE_LINE_FEED))
+        {
+          return;
         }
       }
     }
+
     // close it.
-    if (!TJHelper::add_indent(configuration, indent_depth) ||
-      !TJHelper::add_char_to_string('}', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (is_indented && indent_depth > 0 && configuration._indent != nullptr && configuration._indent_len > 0)
     {
-      configuration._has_error = true;
+      const int indent_chars = static_cast<int>(indent_depth) * configuration._indent_len;
+      if (!configuration.reserve(indent_chars + 1))
+      {
+        return;
+      }
+      configuration.append_indent_unchecked(indent_depth, indent_chars);
+      configuration.append_char_unchecked('}');
+    }
+    else
+    {
+      configuration.append_char('}');
     }
   }
 
@@ -6527,10 +6836,17 @@ namespace TinyJSON
 
   unsigned int TJValueObject::get_number_of_items() const
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members == nullptr)
     {
       return 0;
     }
+#else
+    if (_member_count == 0)
+    {
+      return 0;
+    }
+#endif
     if (TJNumberedValues::get_number_of_items() != -1)
     {
       return TJNumberedValues::get_number_of_items();
@@ -6546,10 +6862,9 @@ namespace TinyJSON
       }
     }
 #else
-    auto size = _members->size();
-    for (unsigned int i = 0; i < size; ++i)
+    for (unsigned int i = 0; i < _member_count; ++i)
     {
-      if (!_members->at(i)->value()->is_comment())
+      if (!_members[i]->value()->is_comment())
       {
         count++;
       }
@@ -6561,7 +6876,11 @@ namespace TinyJSON
 
   unsigned int TJValueObject::get_number_of_elements() const
   {
-    return _members == nullptr ? 0 : _members->size();
+#if TJ_INCLUDE_STDVECTOR == 1
+    return _members == nullptr ? 0 : static_cast<unsigned int>(_members->size());
+#else
+    return _member_count;
+#endif
   }
 
   const TJMember& TJValueObject::operator [](int idx) const
@@ -6604,7 +6923,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
       const auto* member = (*_members)[i];
 #else
-      const auto* member = _members->at(i);
+      const auto* member = _members[i];
 #endif
       if (!member->value()->is_comment())
       {
@@ -6622,14 +6941,19 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
     return (*_members)[idx];
 #else
-    return _members->at(idx);
+    return _members[idx];
 #endif
   }
 
   void TJValueObject::move_member_to_members(TJMember* member)
   {
     const bool is_comment = member->value()->is_comment();
-    if (TJHelper::move_member_to_members(member, _members))
+#if TJ_INCLUDE_STDVECTOR == 1
+    const bool replaced = TJHelper::move_member_to_members(member, _members);
+#else
+    const bool replaced = set_or_replace_member(member);
+#endif
+    if (replaced)
     {
       // there is no position in a source when the member is moved outside of parsing.
       get_parse_options().callback_function(parse_options::message_type::trace, TJCHARPREFIX("Duplicate key found, overwriting."), -1, -1);
@@ -6645,19 +6969,41 @@ namespace TinyJSON
 
   void TJValueObject::free_members()
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_members == nullptr)
     {
       return;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     for (auto var : *_members)
     {
       delete var;
     }
-#endif
     delete _members;
     _members = nullptr;
+#else
+    for (unsigned int i = 0; i < _member_count; ++i)
+    {
+      delete _members[i];
+    }
+    if (_members != _inline_members)
+    {
+      delete[] _members;
+      _members = _inline_members;
+      _member_capacity = TJ_OBJECT_INLINE_CAPACITY;
+    }
+    _member_count = 0;
+
+    if (nullptr != _hash_table_cs)
+    {
+      delete[] _hash_table_cs;
+      _hash_table_cs = nullptr;
+      _hash_capacity_cs = 0;
+      _hash_count_cs = 0;
+    }
+
+    free_hash_table_ci();
+#endif
   }
 
   /// <summary>
@@ -6671,24 +7017,25 @@ namespace TinyJSON
     {
       return nullptr;
     }
+#if TJ_INCLUDE_STDVECTOR == 1
     if (nullptr == _members)
     {
       return nullptr;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     auto it = std::find_if(_members->begin(), _members->end(), [&](TJMember* value) {
       return TJHelper::are_same(key, value->name(), case_sensitive);
       });
 
     return (it == _members->end()) ? nullptr : (*it)->value();
 #else
-    auto member = _members->at(key, case_sensitive);
-    if (nullptr == member)
+    if (_member_count == 0)
     {
       return nullptr;
     }
-    return member->value();
+
+    const unsigned int index = case_sensitive ? find_index_cs(key) : find_index_ci(key);
+    return index != TJ_OBJECT_HASH_EMPTY ? _members[index]->value() : nullptr;
 #endif
   }
 
@@ -6717,8 +7064,10 @@ namespace TinyJSON
     if (configuration._has_error)
     {
       delete[] configuration._buffer;
+      value->_last_dump = nullptr;
       return nullptr;
     }
+    configuration.terminate();
     value->_last_dump = configuration._buffer;
 
     return value->_last_dump;
@@ -6726,6 +7075,7 @@ namespace TinyJSON
 
   ///////////////////////////////////////
   /// TJValueArray
+#if TJ_INCLUDE_STDVECTOR == 1
   TJValueArray::TJValueArray() noexcept :
     TJValue(ValueType::array_type),
     TJNumberedValues(),
@@ -6755,19 +7105,11 @@ namespace TinyJSON
     if (other._values != nullptr)
     {
       _values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+      _values->reserve(other._values->size());
       for (const auto& value : *other._values)
       {
         _values->push_back(value->clone());
       }
-#else
-      auto size = other._values->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& value = other._values->at(i);
-        _values->add(value->clone());
-      }
-#endif
     }
   }
 
@@ -6789,19 +7131,11 @@ namespace TinyJSON
       if (other._values != nullptr)
       {
         _values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+        _values->reserve(other._values->size());
         for (const auto& value : *other._values)
         {
           _values->push_back(value->clone());
         }
-#else
-        auto size = other._values->size();
-        for (unsigned int i = 0; i < size; ++i)
-        {
-          const auto& value = other._values->at(i);
-          _values->add(value->clone());
-        }
-#endif
       }
     }
     return *this;
@@ -6812,17 +7146,12 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValue::operator=(std::move(other));
-      TJNumberedValues::operator=(std::move(other)),
+      TJNumberedValues::operator=(std::move(other));
       free_values();
       _values = other._values;
       other._values = nullptr;
     }
     return *this;
-  }
-
-  TJValueArray::~TJValueArray()
-  {
-    free_values();
   }
 
   TJValueArray* TJValueArray::move(TJLIST * &values)
@@ -6848,6 +7177,179 @@ namespace TinyJSON
     values = nullptr;
     return value;
   }
+#else
+  TJValueArray::TJValueArray() noexcept :
+    TJValue(ValueType::array_type),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const parse_options & options) :
+    TJValue(ValueType::array_type, options),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const shared_parse_options & options) noexcept :
+    TJValue(ValueType::array_type, options),
+    TJNumberedValues(),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+  }
+
+  TJValueArray::TJValueArray(const TJValueArray & other) :
+    TJValue(other),
+    TJNumberedValues(other),
+    _values(_inline_values),
+    _count(0),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+    if (other._count > 0)
+    {
+      reserve_values(other._count);
+      for (unsigned int i = 0; i < other._count; ++i)
+      {
+        _values[i] = other._values[i]->clone();
+      }
+      _count = other._count;
+    }
+  }
+
+  TJValueArray::TJValueArray(TJValueArray && other) noexcept :
+    TJValue(std::move(other)),
+    TJNumberedValues(std::move(other)),
+    _values(_inline_values),
+    _count(other._count),
+    _capacity(TJ_ARRAY_INLINE_CAPACITY)
+  {
+    if (other._values == other._inline_values)
+    {
+      if (_count > 0)
+      {
+        std::memcpy(_inline_values, other._inline_values, _count * sizeof(TJValue*));
+      }
+    }
+    else
+    {
+      _values = other._values;
+      _capacity = other._capacity;
+      other._values = other._inline_values;
+      other._capacity = TJ_ARRAY_INLINE_CAPACITY;
+    }
+    other._count = 0;
+  }
+
+  TJValueArray& TJValueArray::operator=(const TJValueArray & other)
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(other);
+      TJNumberedValues::operator=(other);
+      free_values();
+      if (other._count > 0)
+      {
+        reserve_values(other._count);
+        for (unsigned int i = 0; i < other._count; ++i)
+        {
+          _values[i] = other._values[i]->clone();
+        }
+        _count = other._count;
+      }
+    }
+    return *this;
+  }
+
+  TJValueArray& TJValueArray::operator=(TJValueArray && other) noexcept
+  {
+    if (this != &other)
+    {
+      TJValue::operator=(std::move(other));
+      TJNumberedValues::operator=(std::move(other));
+      free_values();
+      _count = other._count;
+      if (other._values == other._inline_values)
+      {
+        if (_count > 0)
+        {
+          std::memcpy(_inline_values, other._inline_values, _count * sizeof(TJValue*));
+        }
+        _values = _inline_values;
+        _capacity = TJ_ARRAY_INLINE_CAPACITY;
+      }
+      else
+      {
+        _values = other._values;
+        _capacity = other._capacity;
+        other._values = other._inline_values;
+        other._capacity = TJ_ARRAY_INLINE_CAPACITY;
+      }
+      other._count = 0;
+    }
+    return *this;
+  }
+
+  void TJValueArray::grow_values()
+  {
+    const unsigned int new_capacity = _capacity << 1;
+    TJValue** temp_values = new TJValue * [new_capacity];
+    if (_count > 0)
+    {
+      std::memcpy(temp_values, _values, _count * sizeof(TJValue*));
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+    }
+    _values = temp_values;
+    _capacity = new_capacity;
+  }
+
+  void TJValueArray::reserve_values(unsigned int required_capacity)
+  {
+    if (required_capacity <= _capacity)
+    {
+      return;
+    }
+    unsigned int new_capacity = _capacity;
+    while (new_capacity < required_capacity)
+    {
+      new_capacity <<= 1;
+    }
+    TJValue** temp_values = new TJValue * [new_capacity];
+    if (_count > 0)
+    {
+      std::memcpy(temp_values, _values, _count * sizeof(TJValue*));
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+    }
+    _values = temp_values;
+    _capacity = new_capacity;
+  }
+
+  void TJValueArray::append_parsed(TJValue* value)
+  {
+    if (_count == _capacity)
+    {
+      grow_values();
+    }
+    _values[_count++] = value;
+  }
+#endif
+
+  TJValueArray::~TJValueArray()
+  {
+    free_values();
+  }
 
   int TJValueArray::internal_size() const
   {
@@ -6871,109 +7373,179 @@ namespace TinyJSON
 
   void TJValueArray::internal_dump(internal_dump_configuration & configuration, unsigned int indent_depth) const
   {
-    // open it
-    if (!TJHelper::add_char_to_string('[', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    const unsigned int number_of_elements = get_number_of_elements();
+    const bool is_minify = (configuration._formatting == formatting::minify);
+
+    if (number_of_elements == 0)
     {
-      configuration._has_error = true;
+      if (!configuration.append_char('['))
+      {
+        return;
+      }
+      if (!is_minify && !configuration.append_indent(indent_depth))
+      {
+        return;
+      }
+      configuration.append_char(']');
       return;
     }
 
-    const unsigned int number_of_elements = get_number_of_elements();
-    if (number_of_elements > 0)
-    {
-      const bool is_minify = (configuration._formatting == formatting::minify);
-      const unsigned int child_indent_depth = indent_depth + 1;
+    const bool has_new_line = (configuration._new_line_len > 0);
+    const unsigned int child_indent_depth = is_minify ? 0 : (indent_depth + 1);
 
-      if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (has_new_line)
+    {
+      if (!configuration.reserve(1 + configuration._new_line_len))
       {
-        configuration._has_error = true;
         return;
       }
-
-      // Precompute the last emitted element index once so we never scan ahead per item.
-      int last_emitted_index = static_cast<int>(number_of_elements) - 1;
-      if (is_minify)
+      configuration.append_char_unchecked('[');
+      if (configuration._new_line_len == 1)
       {
-        while (last_emitted_index >= 0)
-        {
-#if TJ_INCLUDE_STDVECTOR == 1
-          const TJValue* v = (*_values)[static_cast<size_t>(last_emitted_index)];
-#else
-          const TJValue* v = _values->at(static_cast<unsigned int>(last_emitted_index));
-#endif
-          if (!v->is_comment())
-          {
-            break;
-          }
-          --last_emitted_index;
-        }
+        configuration.append_char_unchecked(configuration._new_line[0]);
       }
+      else
+      {
+        configuration.append_chars_unchecked(configuration._new_line, configuration._new_line_len);
+      }
+    }
+    else
+    {
+      if (!configuration.append_char('['))
+      {
+        return;
+      }
+    }
 
-      for (unsigned int i = 0; i < number_of_elements; ++i)
+    // Precompute the last emitted element index once so we never scan ahead per item.
+    int last_emitted_index = static_cast<int>(number_of_elements) - 1;
+    if (is_minify)
+    {
+      while (last_emitted_index >= 0)
       {
 #if TJ_INCLUDE_STDVECTOR == 1
-        const TJValue* value = (*_values)[i];
+        const TJValue* v = (*_values)[static_cast<size_t>(last_emitted_index)];
 #else
-        const TJValue* value = _values->at(i);
+        const TJValue* v = _values[static_cast<unsigned int>(last_emitted_index)];
 #endif
-        if (value->is_comment())
+        if (!v->is_comment())
         {
-          if (is_minify)
-          {
-            continue;
-          }
+          break;
+        }
+        --last_emitted_index;
+      }
+    }
 
-          if (!TJHelper::add_indent(configuration, child_indent_depth))
-          {
-            configuration._has_error = true;
-            return;
-          }
-
-          value->internal_dump(configuration, child_indent_depth);
-          if (configuration._has_error)
-          {
-            return;
-          }
-
-          if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-          {
-            configuration._has_error = true;
-            return;
-          }
+    for (unsigned int i = 0; i < number_of_elements; ++i)
+    {
+#if TJ_INCLUDE_STDVECTOR == 1
+      const TJValue* value = (*_values)[i];
+#else
+      const TJValue* value = _values[i];
+#endif
+      if (value->is_comment())
+      {
+        if (is_minify)
+        {
           continue;
         }
 
-        if (!TJHelper::add_indent(configuration, child_indent_depth))
+        if (!configuration.append_indent(child_indent_depth))
         {
-          configuration._has_error = true;
           return;
         }
+
         value->internal_dump(configuration, child_indent_depth);
         if (configuration._has_error)
         {
           return;
         }
 
-        if (static_cast<int>(i) < last_emitted_index)
+        if (has_new_line && !configuration.append_chars(configuration._new_line, configuration._new_line_len))
         {
-          if (!TJHelper::add_string_with_length(configuration._item_separator, configuration._item_separator_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+          return;
+        }
+        continue;
+      }
+
+      if (!is_minify && !configuration.append_indent(child_indent_depth))
+      {
+        return;
+      }
+      value->internal_dump(configuration, child_indent_depth);
+      if (configuration._has_error)
+      {
+        return;
+      }
+
+      const bool has_separator = (static_cast<int>(i) < last_emitted_index);
+      if (has_separator && has_new_line)
+      {
+        if (!configuration.reserve(configuration._item_separator_len + configuration._new_line_len))
+        {
+          return;
+        }
+        if (configuration._item_separator_len == 1)
+        {
+          configuration.append_char_unchecked(configuration._item_separator[0]);
+        }
+        else if (configuration._item_separator_len > 1)
+        {
+          configuration.append_chars_unchecked(configuration._item_separator, configuration._item_separator_len);
+        }
+        if (configuration._new_line_len == 1)
+        {
+          configuration.append_char_unchecked(configuration._new_line[0]);
+        }
+        else
+        {
+          configuration.append_chars_unchecked(configuration._new_line, configuration._new_line_len);
+        }
+      }
+      else if (has_separator)
+      {
+        if (configuration._item_separator_len == 1)
+        {
+          if (!configuration.append_char(configuration._item_separator[0]))
           {
-            configuration._has_error = true;
             return;
           }
         }
-        if (!TJHelper::add_string_with_length(configuration._new_line, configuration._new_line_len, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+        else if (!configuration.append_chars(configuration._item_separator, configuration._item_separator_len))
         {
-          configuration._has_error = true;
+          return;
+        }
+      }
+      else if (has_new_line)
+      {
+        if (configuration._new_line_len == 1)
+        {
+          if (!configuration.append_char(configuration._new_line[0]))
+          {
+            return;
+          }
+        }
+        else if (!configuration.append_chars(configuration._new_line, configuration._new_line_len))
+        {
           return;
         }
       }
     }
+
     // close it.
-    if (!TJHelper::add_indent(configuration, indent_depth) ||
-      !TJHelper::add_char_to_string(']', configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    if (!is_minify && indent_depth > 0 && configuration._indent != nullptr && configuration._indent_len > 0)
     {
-      configuration._has_error = true;
+      const int indent_chars = static_cast<int>(indent_depth) * configuration._indent_len;
+      if (!configuration.reserve(indent_chars + 1))
+      {
+        return;
+      }
+      configuration.append_indent_unchecked(indent_depth, indent_chars);
+      configuration.append_char_unchecked(']');
+    }
+    else
+    {
+      configuration.append_char(']');
     }
   }
 
@@ -6989,25 +7561,30 @@ namespace TinyJSON
   TJValue* TJValueArray::internal_clone() const
   {
     auto array = new TJValueArray(_parse_options);
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values != nullptr)
     {
       auto values = new TJLIST();
-#if TJ_INCLUDE_STDVECTOR == 1
+      values->reserve(_values->size());
       for (const auto& value : *_values)
       {
         values->push_back(value->clone());
-#else
-      auto size = _values->size();
-      for (unsigned int i = 0; i < size; ++i)
-      {
-        const auto& value = _values->at(i);
-        values->add(value->clone());
-#endif
       }
       array->_values = values;
-      }
-    return array;
     }
+#else
+    if (_count > 0)
+    {
+      array->reserve_values(_count);
+      for (unsigned int i = 0; i < _count; ++i)
+      {
+        array->_values[i] = _values[i]->clone();
+      }
+      array->_count = _count;
+    }
+#endif
+    return array;
+  }
 
   bool TJValueArray::is_array() const
   {
@@ -7021,10 +7598,17 @@ namespace TinyJSON
 
   unsigned int TJValueArray::get_number_of_items() const
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       return 0;
     }
+#else
+    if (_count == 0)
+    {
+      return 0;
+    }
+#endif
     if (TJNumberedValues::get_number_of_items() != -1)
     {
       return TJNumberedValues::get_number_of_items();
@@ -7040,10 +7624,9 @@ namespace TinyJSON
       }
     }
 #else
-    auto size = _values->size();
-    for (unsigned int i = 0; i < size; ++i)
+    for (unsigned int i = 0; i < _count; ++i)
     {
-      if (!_values->at(i)->is_comment())
+      if (!_values[i]->is_comment())
       {
         count++;
       }
@@ -7055,7 +7638,11 @@ namespace TinyJSON
 
   unsigned int TJValueArray::get_number_of_elements() const
   {
-    return _values == nullptr ? 0 : _values->size();
+#if TJ_INCLUDE_STDVECTOR == 1
+    return _values == nullptr ? 0 : static_cast<unsigned int>(_values->size());
+#else
+    return _count;
+#endif
   }
 
   const TJValue& TJValueArray::operator [](int idx) const
@@ -7098,7 +7685,7 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
       const auto* value = (*_values)[i];
 #else
-      const auto* value = _values->at(i);
+      const auto* value = _values[i];
 #endif
       if (!value->is_comment())
       {
@@ -7116,25 +7703,37 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
     return (*_values)[idx];
 #else
-    return _values->at(idx);
+    return _values[idx];
 #endif
   }
 
   void TJValueArray::free_values()
   {
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       return;
     }
 
-#if TJ_INCLUDE_STDVECTOR == 1
     for (auto var : *_values)
     {
       delete var;
     }
-#endif
     delete _values;
     _values = nullptr;
+#else
+    for (unsigned int i = 0; i < _count; ++i)
+    {
+      delete _values[i];
+    }
+    if (_values != _inline_values)
+    {
+      delete[] _values;
+      _values = _inline_values;
+      _capacity = TJ_ARRAY_INLINE_CAPACITY;
+    }
+    _count = 0;
+#endif
   }
 
   /// <summary>
@@ -7250,14 +7849,18 @@ namespace TinyJSON
       return;
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     if (_values == nullptr)
     {
       _values = new TJLIST();
     }
-#if TJ_INCLUDE_STDVECTOR == 1
     _values->push_back(value);
 #else
-    _values->add(value);
+    if (_count == _capacity)
+    {
+      grow_values();
+    }
+    _values[_count++] = value;
 #endif
     TJNumberedValues::element_added(value->is_comment(), get_number_of_elements());
   }
@@ -7280,6 +7883,9 @@ namespace TinyJSON
 
   void TJValueArray::add_raw_numbers(const std::vector<long long>&values)
   {
+#if TJ_INCLUDE_STDVECTOR != 1
+    reserve_values(_count + static_cast<unsigned int>(values.size()));
+#endif
     for (const auto& value : values)
     {
       add_raw_number(value);
@@ -7288,6 +7894,9 @@ namespace TinyJSON
 
   void TJValueArray::add_raw_floats(const std::vector<long double>&values)
   {
+#if TJ_INCLUDE_STDVECTOR != 1
+    reserve_values(_count + static_cast<unsigned int>(values.size()));
+#endif
     for (const auto& value : values)
     {
       add_raw_float(value);
@@ -7339,7 +7948,12 @@ namespace TinyJSON
     delete (*_values)[element_index];
     _values->erase(_values->begin() + element_index);
 #else
-    _values->remove_at(element_index);
+    delete _values[element_index];
+    if (element_index + 1 < _count)
+    {
+      std::memmove(&_values[element_index], &_values[element_index + 1], (_count - element_index - 1) * sizeof(TJValue*));
+    }
+    --_count;
 #endif
     TJNumberedValues::item_removed(index);
   }
@@ -7556,25 +8170,20 @@ namespace TinyJSON
   {
     (void)indent_depth;
 
-    // Format integer directly into a stack buffer (max 20 digits + 1 sign = 21 chars) with zero heap allocations.
-    TJCHAR buf[24];
-    TJCHAR* end = buf + 24;
-    TJCHAR* p = end;
-    unsigned long long n = _number;
-    do
+    const unsigned int num_digits = (_number == 0) ? 1 : TJHelper::get_number_of_digits(_number);
+    const unsigned int total_len = num_digits + (_is_negative ? 1u : 0u);
+    if (!configuration.reserve(static_cast<int>(total_len)))
     {
-      *--p = static_cast<TJCHAR>('0' + static_cast<int>(n % 10));
-      n /= 10;
-    } while (n > 0);
-    if (_is_negative)
-    {
-      *--p = '-';
+      return;
     }
 
-    if (!TJHelper::add_string_with_length(p, static_cast<int>(end - p), configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    TJCHAR* dest = configuration._buffer + configuration._buffer_pos;
+    if (_is_negative)
     {
-      configuration._has_error = true;
+      *dest++ = '-';
     }
+    TJHelper::write_unsigned_digits(dest + num_digits, _number, num_digits, 0);
+    configuration._buffer_pos += static_cast<int>(total_len);
   }
 
   long long TJValueNumberInt::get_number() const
@@ -7609,7 +8218,6 @@ namespace TinyJSON
   /// TJValue float Number
   TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative) noexcept :
     TJValueNumber(ValueType::number_float_type, is_negative),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent)
@@ -7618,7 +8226,6 @@ namespace TinyJSON
 
   TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative, const parse_options & options) :
     TJValueNumber(ValueType::number_float_type, is_negative, options),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent)
@@ -7627,7 +8234,6 @@ namespace TinyJSON
 
   TJValueNumberFloat::TJValueNumberFloat(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, bool is_negative, const shared_parse_options & options) noexcept :
     TJValueNumber(ValueType::number_float_type, is_negative, options),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent)
@@ -7646,7 +8252,6 @@ namespace TinyJSON
 
   TJValueNumberFloat::TJValueNumberFloat(long double number, const shared_parse_options & options) :
     TJValueNumber(ValueType::number_float_type, number < 0.0L, options),
-    _string(nullptr),
     _number(0),
     _fraction(0),
     _fraction_exponent(0)
@@ -7671,27 +8276,18 @@ namespace TinyJSON
 
   TJValueNumberFloat::TJValueNumberFloat(const TJValueNumberFloat & other) :
     TJValueNumber(other),
-    _string(nullptr),
     _number(other._number),
     _fraction(other._fraction),
     _fraction_exponent(other._fraction_exponent)
   {
-    if (other._string != nullptr)
-    {
-      const auto& length = TJHelper::string_length(other._string);
-      _string = new TJCHAR[length + 1];
-      TJHelper::copy_string(other._string, _string, length);
-    }
   }
 
   TJValueNumberFloat::TJValueNumberFloat(TJValueNumberFloat && other) noexcept :
     TJValueNumber(std::move(other)),
-    _string(other._string),
     _number(other._number),
     _fraction(other._fraction),
     _fraction_exponent(other._fraction_exponent)
   {
-    other._string = nullptr;
   }
 
   TJValueNumberFloat& TJValueNumberFloat::operator=(const TJValueNumberFloat & other)
@@ -7699,20 +8295,9 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValueNumber::operator=(other);
-      if (_string != nullptr)
-      {
-        delete[] _string;
-        _string = nullptr;
-      }
       _number = other._number;
       _fraction = other._fraction;
       _fraction_exponent = other._fraction_exponent;
-      if (other._string != nullptr)
-      {
-        const auto& length = TJHelper::string_length(other._string);
-        _string = new TJCHAR[length + 1];
-        TJHelper::copy_string(other._string, _string, length);
-      }
     }
     return *this;
   }
@@ -7722,58 +8307,15 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValueNumber::operator=(std::move(other));
-      if (_string != nullptr)
-      {
-        delete[] _string;
-      }
-      _string = other._string;
       _number = other._number;
       _fraction = other._fraction;
       _fraction_exponent = other._fraction_exponent;
-      other._string = nullptr;
     }
     return *this;
   }
 
   TJValueNumberFloat::~TJValueNumberFloat()
   {
-    if (nullptr != _string)
-    {
-      delete[] _string;
-    }
-  }
-
-  void TJValueNumberFloat::make_string_if_needed() const
-  {
-    if (nullptr != _string)
-    {
-      return;
-    }
-
-    if (_fraction_exponent == 0xFFFFFFFF)
-    {
-      if (_number == 1)
-      {
-        _string = new TJCHAR[4];
-        TJHelper::copy_string(TJCHARPREFIX("NaN"), _string, 3);
-      }
-      else
-      {
-        if (_is_negative)
-        {
-          _string = new TJCHAR[10];
-          TJHelper::copy_string(TJCHARPREFIX("-Infinity"), _string, 9);
-        }
-        else
-        {
-          _string = new TJCHAR[9];
-          TJHelper::copy_string(TJCHARPREFIX("Infinity"), _string, 8);
-        }
-      }
-      return;
-    }
-
-    _string = TJHelper::fast_number_and_fraction_to_string(_number, _fraction, _fraction_exponent, _is_negative);
   }
 
   /// <summary>
@@ -7794,19 +8336,45 @@ namespace TinyJSON
   {
     (void)indent_depth;
 
-    // make sthe string is needed
-    make_string_if_needed();
-    if (nullptr == _string)
+    if (_fraction_exponent == 0xFFFFFFFF)
     {
-      configuration._has_error = true;
+      if (_number == 1)
+      {
+        configuration.append_chars(TJCHARPREFIX("NaN"), 3);
+      }
+      else if (_is_negative)
+      {
+        configuration.append_chars(TJCHARPREFIX("-Infinity"), 9);
+      }
+      else
+      {
+        configuration.append_chars(TJCHARPREFIX("Infinity"), 8);
+      }
       return;
     }
 
-    // then the number
-    if (!TJHelper::add_string_to_string(_string, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    const unsigned int number_of_digits = (_number == 0) ? 1 : TJHelper::get_number_of_digits(_number);
+    const unsigned int number_of_signs = _is_negative ? 1 : 0;
+    const unsigned int fraction_digits = (_fraction == 0) ? 1 : TJHelper::get_number_of_digits(_fraction);
+    const unsigned int fraction_leading_zeros = (_fraction_exponent > fraction_digits) ? (_fraction_exponent - fraction_digits) : 0;
+    const unsigned int fraction_len = fraction_leading_zeros + fraction_digits;
+    const unsigned int total_len = number_of_signs + number_of_digits + 1 + fraction_len;
+
+    if (!configuration.reserve(static_cast<int>(total_len)))
     {
-      configuration._has_error = true;
+      return;
     }
+
+    TJCHAR* dest = configuration._buffer + configuration._buffer_pos;
+    if (_is_negative)
+    {
+      *dest++ = '-';
+    }
+    TJHelper::write_unsigned_digits(dest + number_of_digits, _number, number_of_digits, 0);
+    dest += number_of_digits;
+    *dest++ = '.';
+    TJHelper::write_unsigned_digits(dest + fraction_len, _fraction, fraction_digits, fraction_leading_zeros);
+    configuration._buffer_pos += static_cast<int>(total_len);
   }
 
   long double TJValueNumberFloat::get_number() const
@@ -7843,7 +8411,6 @@ namespace TinyJSON
   /// TJValue float Number
   TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative) noexcept :
     TJValueNumber(ValueType::number_exponent_type, is_negative),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent),
@@ -7853,7 +8420,6 @@ namespace TinyJSON
 
   TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative, const parse_options & options) :
     TJValueNumber(ValueType::number_exponent_type, is_negative, options),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent),
@@ -7863,7 +8429,6 @@ namespace TinyJSON
 
   TJValueNumberExponent::TJValueNumberExponent(const unsigned long long& number, const unsigned long long& fraction, const unsigned int fraction_exponent, const int exponent, bool is_negative, const shared_parse_options & options) noexcept :
     TJValueNumber(ValueType::number_exponent_type, is_negative, options),
-    _string(nullptr),
     _number(number),
     _fraction(fraction),
     _fraction_exponent(fraction_exponent),
@@ -7873,29 +8438,20 @@ namespace TinyJSON
 
   TJValueNumberExponent::TJValueNumberExponent(const TJValueNumberExponent & other) :
     TJValueNumber(other),
-    _string(nullptr),
     _number(other._number),
     _fraction(other._fraction),
     _fraction_exponent(other._fraction_exponent),
     _exponent(other._exponent)
   {
-    if (other._string != nullptr)
-    {
-      const auto& length = TJHelper::string_length(other._string);
-      _string = new TJCHAR[length + 1];
-      TJHelper::copy_string(other._string, _string, length);
-    }
   }
 
   TJValueNumberExponent::TJValueNumberExponent(TJValueNumberExponent && other) noexcept :
     TJValueNumber(std::move(other)),
-    _string(other._string),
     _number(other._number),
     _fraction(other._fraction),
     _fraction_exponent(other._fraction_exponent),
     _exponent(other._exponent)
   {
-    other._string = nullptr;
   }
 
   TJValueNumberExponent& TJValueNumberExponent::operator=(const TJValueNumberExponent & other)
@@ -7903,21 +8459,10 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValueNumber::operator=(other);
-      if (_string != nullptr)
-      {
-        delete[] _string;
-        _string = nullptr;
-      }
       _number = other._number;
       _fraction = other._fraction;
       _fraction_exponent = other._fraction_exponent;
       _exponent = other._exponent;
-      if (other._string != nullptr)
-      {
-        const auto& length = TJHelper::string_length(other._string);
-        _string = new TJCHAR[length + 1];
-        TJHelper::copy_string(other._string, _string, length);
-      }
     }
     return *this;
   }
@@ -7927,26 +8472,16 @@ namespace TinyJSON
     if (this != &other)
     {
       TJValueNumber::operator=(std::move(other));
-      if (_string != nullptr)
-      {
-        delete[] _string;
-      }
-      _string = other._string;
       _number = other._number;
       _fraction = other._fraction;
       _fraction_exponent = other._fraction_exponent;
       _exponent = other._exponent;
-      other._string = nullptr;
     }
     return *this;
   }
 
   TJValueNumberExponent::~TJValueNumberExponent()
   {
-    if (_string != nullptr)
-    {
-      delete[] _string;
-    }
   }
 
   long double TJValueNumberExponent::get_number() const
@@ -7995,29 +8530,47 @@ namespace TinyJSON
   {
     (void)indent_depth;
 
-    // we only create the string value when the caller asks for it.
-    // this is to make sure that we do not create it on parsing.
-    make_string_if_needed();
-    if (nullptr == _string)
+    const unsigned int number_of_digits = (_number == 0) ? 1 : TJHelper::get_number_of_digits(_number);
+    const unsigned int number_of_signs = _is_negative ? 1 : 0;
+
+    const bool has_fraction = _fraction > 0;
+    const unsigned int fraction_digits = has_fraction ? TJHelper::get_number_of_digits(_fraction) : 0;
+    const unsigned int fraction_leading_zeros = (has_fraction && _fraction_exponent > fraction_digits) ? (_fraction_exponent - fraction_digits) : 0;
+    const unsigned int fraction_len = has_fraction ? (1 + fraction_leading_zeros + fraction_digits) : 0;
+
+    const bool exp_is_negative = _exponent < 0;
+    const unsigned long long abs_exponent = exp_is_negative
+      ? static_cast<unsigned long long>(-static_cast<long long>(_exponent))
+      : static_cast<unsigned long long>(_exponent);
+    const unsigned int exp_digits = (abs_exponent == 0) ? 1 : TJHelper::get_number_of_digits(abs_exponent);
+    const unsigned int exp_len = 2 + exp_digits;
+
+    const unsigned int total_len = number_of_signs + number_of_digits + fraction_len + exp_len;
+    if (!configuration.reserve(static_cast<int>(total_len)))
     {
-      configuration._has_error = true;
       return;
     }
 
-    // then the number
-    if (!TJHelper::add_string_to_string(_string, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
+    TJCHAR* dest = configuration._buffer + configuration._buffer_pos;
+    if (_is_negative)
     {
-      configuration._has_error = true;
+      *dest++ = '-';
     }
-  }
+    TJHelper::write_unsigned_digits(dest + number_of_digits, _number, number_of_digits, 0);
+    dest += number_of_digits;
 
-  void TJValueNumberExponent::make_string_if_needed() const
-  {
-    if (nullptr != _string)
+    if (has_fraction)
     {
-      return;
+      *dest++ = '.';
+      const unsigned int frac_body = fraction_leading_zeros + fraction_digits;
+      TJHelper::write_unsigned_digits(dest + frac_body, _fraction, fraction_digits, fraction_leading_zeros);
+      dest += frac_body;
     }
-    _string = TJHelper::fast_number_fraction_and_exponent_to_string(_number, _fraction, _fraction_exponent, _exponent, _is_negative);
+
+    *dest++ = 'e';
+    *dest++ = exp_is_negative ? '-' : '+';
+    TJHelper::write_unsigned_digits(dest + exp_digits, abs_exponent, exp_digits, 0);
+    configuration._buffer_pos += static_cast<int>(total_len);
   }
 
   ///////////////////////////////////////
@@ -8156,10 +8709,7 @@ namespace TinyJSON
     (void)indent_depth;
     if (_value != nullptr)
     {
-      if (!TJHelper::add_string_to_string(_value, configuration._buffer, configuration._buffer_pos, configuration._buffer_max_length))
-      {
-        configuration._has_error = true;
-      }
+      configuration.append_chars(_value, static_cast<int>(TJHelper::string_length(_value)));
     }
   }
 

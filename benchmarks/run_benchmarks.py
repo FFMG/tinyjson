@@ -135,7 +135,7 @@ def extract_versions(versions):
       with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         tar.extractall(directory, filter="data")
       marker.write_text(reference)
-    found = read_version((directory / "src" / "TinyJSON.h").read_text(encoding="utf-8-sig"))
+    found = read_version((directory / "src" / "TinyJSON.h").read_text(encoding="utf-8-sig", errors="replace"))
     if found != version:
       sys.exit(f"versions.json says {reference} is version {version}, but the code says {found}.")
     directories[version] = directory

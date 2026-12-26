@@ -1,12 +1,12 @@
 <!-- Created by benchmarks/make_report.py, do not edit. -->
 # Benchmarks
 
-TinyJSON 0.2.13 against nlohmann/json 3.12.0, RapidJSON 297637bc, simdjson 5.5.0, yyjson 0.13.0.
+TinyJSON 0.2.14 against nlohmann/json 3.12.0, RapidJSON 297637bc, simdjson 5.5.0, yyjson 0.13.0.
 
 There is no overall winner on this page: look at the scenario that is closest to what you do.
 TinyJSON is not the fastest library, and we show the results where it is last.
 
-Measured on 2026-12-24, AMD Ryzen 5 5600G with Radeon Graphics, Windows 11, MSVC 19.44.35230.0, Release. Your numbers will be different, [run it yourself](benchmarks/README.md).
+Measured on 2026-12-26, AMD Ryzen 5 5600G with Radeon Graphics, Windows 11, MSVC 19.44.35230.0, Release. Your numbers will be different, [run it yourself](benchmarks/README.md).
 
 - [Compared with other libraries](#compared-with-other-libraries)
 - [TinyJSON over time](#tinyjson-over-time)
@@ -27,12 +27,12 @@ Parse the text into a document, then free it.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 168 (9.3x) | 71 (22.1x) | 278 (5.6x) | **1,568** | 969 (1.6x) |
-| Medium, 8 KB | 127 (14.7x) | 65.2 (28.6x) | 414 (4.5x) | 1,442 (1.3x) | **1,868** |
-| Twitter, 632 KB | 182 (17.9x) | 101 (32.2x) | 440 (7.4x) | **3,266** | 1,513 (2.2x) |
-| CITM catalog, 1.7 MB | 239 (14.4x) | 124 (27.8x) | 612 (5.6x) | **3,439** | 1,438 (2.4x) |
-| Canada, 2.3 MB | 80.6 (12.4x) | 50.5 (19.8x) | 567 (1.8x) | **998** | 826 (1.2x) |
-| Large, 25.9 MB | 86.2 (19.0x) | 64.1 (25.5x) | 382 (4.3x) | **1,636** | 840 (1.9x) |
+| Small, 229 bytes | 202 (7.8x) | 71.9 (22.1x) | 272 (5.8x) | **1,587** | 966 (1.6x) |
+| Medium, 8 KB | 145 (13.0x) | 64.1 (29.2x) | 405 (4.6x) | 1,434 (1.3x) | **1,873** |
+| Twitter, 632 KB | 164 ~ (19.9x) | 95.6 (34.1x) | 434 (7.5x) | **3,259** | 1,556 (2.1x) |
+| CITM catalog, 1.7 MB | 234 ~ (14.7x) | 124 (27.8x) | 606 (5.7x) | **3,436** | 1,595 ~ (2.2x) |
+| Canada, 2.3 MB | 114 (8.8x) | 50.2 (20.0x) | 541 (1.9x) | **1,002** | 820 (1.2x) |
+| Large, 25.9 MB | 92.2 (17.9x) | 62.9 (26.3x) | 385 (4.3x) | **1,652** | 840 (2.0x) |
 
 ### Read and use
 
@@ -45,12 +45,12 @@ Parse the text, visit every key and value once, then free the document.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 141 (6.9x) | 64.9 (15.0x) | 256 (3.8x) | **977 ~** | 757 (1.3x) |
-| Medium, 8 KB | 108 (11.3x) | 59.2 (20.5x) | 364 (3.3x) | 848 (1.4x) | **1,214** |
-| Twitter, 632 KB | 181 (12.3x) | 97.3 ~ (22.8x) | 419 (5.3x) | **2,218** | 1,311 ~ (1.7x) |
-| CITM catalog, 1.7 MB | 221 ~ (10.3x) | 122 ~ (18.7x) | 606 ~ (3.7x) | **2,269** | 1,282 (1.8x) |
-| Canada, 2.3 MB | 66.7 (10.8x) | 48.1 (15.0x) | 519 (1.4x) | 498 (1.5x) | **723** |
-| Large, 25.9 MB | 74.3 ~ (15.3x) | 55.6 ~ (20.5x) | 358 (3.2x) | **1,138** | 740 (1.5x) |
+| Small, 229 bytes | 166 (5.9x) | 64.4 (15.3x) | 253 (3.9x) | **987** | 754 ~ (1.3x) |
+| Medium, 8 KB | 120 (10.1x) | 57.7 (21.0x) | 356 (3.4x) | 862 (1.4x) | **1,209** |
+| Twitter, 632 KB | 151 (14.5x) | 92.8 (23.7x) | 406 (5.4x) | **2,203** | 1,351 (1.6x) |
+| CITM catalog, 1.7 MB | 206 ~ (11.0x) | 115 (19.7x) | 567 (4.0x) | **2,266** | 1,384 ~ (1.6x) |
+| Canada, 2.3 MB | 93.1 ~ (7.7x) | 46.8 (15.2x) | 500 (1.4x) | 500 (1.4x) | **713** |
+| Large, 25.9 MB | 76.1 (15.0x) | 54.5 (21.0x) | 350 (3.3x) | **1,145** | 737 (1.6x) |
 
 ### Write, minified
 
@@ -63,12 +63,12 @@ Write a document as text without any white space.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 593 (3.2x) | 267 (7.1x) | 493 (3.8x) | 799 (2.4x) | **1,893** |
-| Medium, 8 KB | 440 (4.2x) | 272 (6.8x) | 520 (3.6x) | 872 (2.1x) | **1,859** |
-| Twitter, 632 KB | 858 (4.6x) | 384 (10.3x) | 1,036 (3.8x) | 1,353 ~ (2.9x) | **3,959** |
-| CITM catalog, 1.7 MB | 1,594 (3.4x) | 1,118 (4.9x) | 2,385 (2.3x) | 2,551 (2.1x) | **5,428** |
-| Canada, 2.3 MB | 211 (3.6x) | 207 (3.7x) | 268 (2.8x) | 535 (1.4x) | **762** |
-| Large, 25.9 MB | 182 (7.0x) | 146 (8.7x) | 447 (2.8x) | 557 (2.3x) | **1,266** |
+| Small, 229 bytes | 902 (2.1x) | 265 (7.1x) | 494 (3.8x) | 798 (2.4x) | **1,887** |
+| Medium, 8 KB | 724 (2.6x) | 275 (6.7x) | 520 (3.6x) | 878 (2.1x) | **1,851** |
+| Twitter, 632 KB | 1,348 (3.0x) | 407 ~ (10.1x) | 1,041 (3.9x) | 1,391 (2.9x) | **4,102 ~** |
+| CITM catalog, 1.7 MB | 2,165 (2.5x) | 1,099 (4.8x) | 2,370 (2.2x) | 2,609 (2.0x) | **5,324** |
+| Canada, 2.3 MB | 253 ~ (3.0x) | 194 (3.9x) | 267 (2.8x) | 561 ~ (1.4x) | **757** |
+| Large, 25.9 MB | 262 (4.9x) | 143 (8.9x) | 447 (2.8x) | 558 ~ (2.3x) | **1,275** |
 
 ### Write, indented
 
@@ -81,12 +81,12 @@ Write a document as text, indented by 2 spaces.
 
 | MB/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 486 (3.4x) | 226 (7.3x) | 372 (4.4x) | 614 (2.7x) | **1,653** |
-| Medium, 8 KB | 327 (4.6x) | 228 (6.5x) | 403 (3.7x) | 713 (2.1x) | **1,489** |
-| Twitter, 632 KB | 564 (5.8x) | 337 ~ (9.7x) | 809 (4.0x) | 1,183 (2.8x) | **3,269** |
-| CITM catalog, 1.7 MB | 595 (5.4x) | 800 ~ (4.0x) | 1,310 (2.5x) | 1,266 (2.6x) | **3,231** |
-| Canada, 2.3 MB | 122 ~ (4.7x) | 139 (4.1x) | 195 (2.9x) | 270 (2.1x) | **570** |
-| Large, 25.9 MB | 162 (6.9x) | 132 ~ (8.5x) | 344 (3.3x) | 543 ~ (2.1x) | **1,121** |
+| Small, 229 bytes | 565 ~ (3.0x) | 226 (7.4x) | 373 (4.5x) | 615 (2.7x) | **1,672** |
+| Medium, 8 KB | 537 (2.8x) | 230 (6.4x) | 398 (3.7x) | 713 (2.1x) | **1,479** |
+| Twitter, 632 KB | 854 (3.8x) | 352 ~ (9.3x) | 805 (4.1x) | 1,175 (2.8x) | **3,282 ~** |
+| CITM catalog, 1.7 MB | 1,073 ~ (2.9x) | 765 ~ (4.1x) | 1,335 ~ (2.4x) | 1,257 (2.5x) | **3,154** |
+| Canada, 2.3 MB | 170 (3.3x) | 137 (4.1x) | 199 (2.8x) | 276 (2.0x) | **566** |
+| Large, 25.9 MB | 245 (4.6x) | 128 (8.7x) | 346 (3.2x) | 542 ~ (2.1x) | **1,121** |
 
 ### Build
 
@@ -99,8 +99,8 @@ Create a list of records in code, then free it. Each record has 5 properties and
 
 | records/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| 10 records | 1.23M (14.3x) | 1.05M (16.7x) | 9.09M (1.9x) | n/a | **17.7M** |
-| 1,000 records | 1.17M (19.7x) | 1.13M (20.3x) | 9.89M (2.3x) | n/a | **23M** |
+| 10 records | 1.54M (11.3x) | 1.1M (15.8x) | 9.54M (1.8x) | n/a | **17.4M** |
+| 1,000 records | 1.43M (16.2x) | 1.12M (20.7x) | 9.92M (2.3x) | n/a | **23.2M** |
 
 ### Lookup
 
@@ -113,8 +113,8 @@ Find a value by its key in an object that is already parsed.
 
 | lookups/s | TinyJSON | nlohmann/json | RapidJSON | simdjson | yyjson |
 |---|---:|---:|---:|---:|---:|
-| 10 keys | **77.3M** | 41.5M (1.9x) | 40.4M (1.9x) | 45M (1.7x) | 49M (1.6x) |
-| 1,000 keys | **44.7M ~** | 11.9M (3.8x) | 551K (81.1x) | 588K (76.0x) | 623K (71.8x) |
+| 10 keys | **86.6M** | 41.5M (2.1x) | 40.5M (2.1x) | 45.1M (1.9x) | 48.7M (1.8x) |
+| 1,000 keys | **47.6M** | 11.8M (4.0x) | 551K (86.4x) | 619K (77.0x) | 618K (77.0x) |
 
 ## TinyJSON over time
 
@@ -127,14 +127,14 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the read speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/read-history-light.svg">
 </picture>
 
-| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 70.7 | 71.4 | 72.1 | 71.5 | 96.3 | 168 |
-| Medium, 8 KB | 44.1 | 43.4 | 41.9 | 43.1 | 75.8 | 127 |
-| Twitter, 632 KB | 99.4 ~ | 99.7 ~ | 101 ~ | 103 ~ | 110 | 182 |
-| CITM catalog, 1.7 MB | 109 ~ | 105 | 106 | 104 ~ | 164 ~ | 239 |
-| Canada, 2.3 MB | 45.1 | 45.1 | 50.2 | 51.3 | 53.4 | 80.6 |
-| Large, 25.9 MB | 40.8 | 40.6 | 41.3 | 42.1 | 64.2 ~ | 86.2 |
+| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small, 229 bytes | 69.8 | 71.7 | 69.9 | 71.2 | 96.6 | 168 | 202 |
+| Medium, 8 KB | 41.8 ~ | 42.8 | 42.4 ~ | 42.1 | 76.5 | 127 | 145 |
+| Twitter, 632 KB | 98.2 ~ | 101 ~ | 95.2 ~ | 96.6 ~ | 123 ~ | 180 ~ | 164 ~ |
+| CITM catalog, 1.7 MB | 101 | 103 | 98.3 | 103 | 177 ~ | 246 ~ | 234 ~ |
+| Canada, 2.3 MB | 45.2 | 44.8 | 50.6 | 51.3 | 55 | 78.2 | 114 |
+| Large, 25.9 MB | 40.3 | 40.5 | 41.3 | 41.8 | 63.8 | 88.3 | 92.2 |
 
 ### Read and use, by version
 
@@ -143,14 +143,14 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the read and use speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/read_and_use-history-light.svg">
 </picture>
 
-| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 62.4 | 62.5 | 62.1 | 61.3 | 84.1 | 141 |
-| Medium, 8 KB | 46.4 | 47.5 ~ | 47.1 | 47.5 ~ | 64.2 | 108 |
-| Twitter, 632 KB | 88 ~ | 86.4 ~ | 90.4 | 89.7 | 99.9 | 181 |
-| CITM catalog, 1.7 MB | 107 ~ | 98.6 ~ | 100 ~ | 104 ~ | 162 ~ | 221 ~ |
-| Canada, 2.3 MB | 6.65 | 5.98 | 6.73 | 6.08 | 6.29 ~ | 66.7 |
-| Large, 25.9 MB | 2.78 ~ | 2.49 ~ | 3.08 ~ | 2.58 ~ | 2.74 | 74.3 ~ |
+| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small, 229 bytes | 61.9 | 61.4 | 62.4 ~ | 62.5 | 84.8 | 142 | 166 |
+| Medium, 8 KB | 46.9 ~ | 46.7 | 47.6 | 47.4 | 63.7 | 107 | 120 |
+| Twitter, 632 KB | 84.4 ~ | 88.2 ~ | 90.3 | 88.1 | 113 ~ | 195 ~ | 151 |
+| CITM catalog, 1.7 MB | 88.8 | 93.6 | 94.5 | 100 | 162 ~ | 223 ~ | 206 ~ |
+| Canada, 2.3 MB | 6.64 | 6.05 | 6.75 | 6.13 | 6.24 | 65.6 | 93.1 ~ |
+| Large, 25.9 MB | 2.92 | 2.52 ~ | 2.99 ~ | 2.46 | 3 | 74.5 | 76.1 |
 
 ### Write, minified, by version
 
@@ -159,14 +159,14 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the write, minified speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/write_minified-history-light.svg">
 </picture>
 
-| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 350 | 340 | 344 | 346 | 619 | 593 |
-| Medium, 8 KB | 385 | 385 | 386 | 398 ~ | 481 ~ | 440 |
-| Twitter, 632 KB | 560 ~ | 570 ~ | 602 | 586 | 880 | 858 |
-| CITM catalog, 1.7 MB | 642 ~ | 738 ~ | 717 ~ | 769 ~ | 1,640 ~ | 1,594 |
-| Canada, 2.3 MB | 144 | 152 | 161 | 162 | 196 ~ | 211 |
-| Large, 25.9 MB | 91.9 | 91.6 | 98.6 | 100 | 173 | 182 |
+| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small, 229 bytes | 344 | 351 | 342 | 344 | 649 ~ | 613 ~ | 902 |
+| Medium, 8 KB | 395 | 402 ~ | 385 | 388 | 489 ~ | 438 | 724 |
+| Twitter, 632 KB | 587 | 562 | 616 ~ | 590 ~ | 913 | 844 | 1,348 |
+| CITM catalog, 1.7 MB | 517 ~ | 599 ~ | 614 ~ | 592 ~ | 1,585 | 1,547 | 2,165 |
+| Canada, 2.3 MB | 148 | 151 | 163 | 162 | 177 | 202 | 253 ~ |
+| Large, 25.9 MB | 91.7 | 90.8 | 98.8 | 100 | 177 | 180 | 262 |
 
 ### Write, indented, by version
 
@@ -175,14 +175,14 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the write, indented speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/write_indented-history-light.svg">
 </picture>
 
-| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| Small, 229 bytes | 286 | 280 | 286 | 284 | 501 | 486 |
-| Medium, 8 KB | 281 | 273 ~ | 285 | 286 | 335 | 327 |
-| Twitter, 632 KB | 477 | 468 ~ | 512 | 489 | 562 | 564 |
-| CITM catalog, 1.7 MB | 376 ~ | 350 | 384 ~ | 398 ~ | 617 | 595 |
-| Canada, 2.3 MB | 75.4 | 76 | 83.3 | 82.5 | 107 ~ | 122 ~ |
-| Large, 25.9 MB | 85.7 | 87.2 | 93 | 92.1 | 158 | 162 |
+| MB/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small, 229 bytes | 283 | 281 | 269 | 278 | 508 | 497 ~ | 565 ~ |
+| Medium, 8 KB | 283 | 286 | 288 | 286 | 340 ~ | 330 ~ | 537 |
+| Twitter, 632 KB | 500 | 467 ~ | 521 | 465 ~ | 584 | 561 | 854 |
+| CITM catalog, 1.7 MB | 275 ~ | 312 | 319 ~ | 282 ~ | 595 ~ | 583 | 1,073 ~ |
+| Canada, 2.3 MB | 74.9 | 75.8 | 82.9 | 82.2 | 102 | 114 | 170 |
+| Large, 25.9 MB | 87.3 | 86.1 | 93.9 | 93.2 | 161 | 162 | 245 |
 
 ### Build, by version
 
@@ -191,10 +191,10 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the build speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/build-history-light.svg">
 </picture>
 
-| records/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| 10 records | 288K | 285K | 286K | 284K | 439K | 1.23M |
-| 1,000 records | 274K | 272K | 276K | 278K | 418K | 1.17M |
+| records/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 10 records | 288K | 285K | 287K | 288K | 431K | 1.26M | 1.54M |
+| 1,000 records | 276K | 277K ~ | 277K | 280K ~ | 418K | 1.19M | 1.43M |
 
 ### Lookup, by version
 
@@ -203,10 +203,10 @@ All the versions were built and measured again at the same time, on the same com
   <img alt="Line chart of the lookup speed of each TinyJSON version, the values are in the table below" src="benchmarks/charts/lookup-history-light.svg">
 </picture>
 
-| lookups/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 |
-|---|---:|---:|---:|---:|---:|---:|
-| 10 keys | 13.2M | 13.2M | 13.2M | 13.2M | 80.9M | 77.3M |
-| 1,000 keys | 7.32M | 7.2M | 7.39M | 7.37M | 48.3M ~ | 44.7M ~ |
+| lookups/s | 0.2.8 | 0.2.9 | 0.2.10 | 0.2.11 | 0.2.12 | 0.2.13 | 0.2.14 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 10 keys | 13.3M | 13.4M | 13.3M | 13.2M | 82.1M | 76.3M | 86.6M |
+| 1,000 keys | 7.45M | 7.2M | 7.35M | 7.39M | 43.4M | 45.9M ~ | 47.6M |
 
 ## How it is measured
 

@@ -60,10 +60,14 @@
 //           Eliminates RTTI overhead on every getter call.
 //           Replaced `fast_power_of_10` and `get_number_of_digits` to speed things up 
 // v0.2.13 - iterators, `at( ... )` and `operator[int]` no longer search from the start of the array/object for each item.
+// v0.2.14 - embedded inline small-array storage in TJValueArray (and Phase 2 performance optimisations).
+//           Added dedicated default-option overloads for `TJ::parse(source)
+//           Eliminated per - node heap allocations and cached `_string` pointers on `TJValueNumberFloat` and `TJValueNumberExponent` (shrinking both by 8 bytes) by formatting floats, exponents, and integers directly into the dump buffer with a 2 digit lookup table.
+//           Optimised `dump()` / `internal_dump()` hot loops with a pre-tiled 64 character indentation cache, deferred single null termination at the end of `dump()`, batched capacity checks(`append_member_prefix` and combined separator / newline writes), and a 256 byte string escaping lookup table with a single reserve fast path for unescaped strings.
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
-static const short TJ_VERSION_PATCH = 13;
-static const char TJ_VERSION_STRING[] = "0.2.13";
+static const short TJ_VERSION_PATCH = 14;
+static const char TJ_VERSION_STRING[] = "0.2.14";
 
 #ifndef TJ_USE_CHAR
 #  define TJ_USE_CHAR 1
@@ -113,11 +117,6 @@ namespace TinyJSON
 #if TJ_INCLUDE_STDVECTOR == 1
 #define TJDICTIONARY std::vector<TJMember*>
 #define TJLIST std::vector<TJValue*>
-#else
-class TJList;
-class TJDictionary;
-#define TJDICTIONARY TJDictionary
-#define TJLIST TJList
 #endif
  
   // optional class
@@ -846,9 +845,23 @@ class TJDictionary;
     /// Return if the given source is valid or not.
     /// </summary>
     /// <param name="source"></param>
+    /// <returns></returns>
+    static bool is_valid(const TJCHAR* source);
+
+    /// <summary>
+    /// Return if the given source is valid or not.
+    /// </summary>
+    /// <param name="source"></param>
     /// <param name="parse_options"></param>
     /// <returns></returns>
-    static bool is_valid(const TJCHAR* source, const parse_options& parse_options = {});
+    static bool is_valid(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json string
+    /// </summary>
+    /// <param name="source">The source we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse(const TJCHAR* source);
 
     /// <summary>
     /// Parse a json string
@@ -856,7 +869,14 @@ class TJDictionary;
     /// <param name="source">The source we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse(const TJCHAR* source, const parse_options& parse_options = {});
+    static TJValue* parse(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json5 string
+    /// </summary>
+    /// <param name="source">The source we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse5(const TJCHAR* source);
 
     /// <summary>
     /// Parse a json5 string
@@ -864,7 +884,14 @@ class TJDictionary;
     /// <param name="source">The source we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse5(const TJCHAR* source, const parse_options& parse_options = {});
+    static TJValue* parse5(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json file
+    /// </summary>
+    /// <param name="file_path">The source file we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse_file(const TJCHAR* file_path);
 
     /// <summary>
     /// Parse a json file
@@ -872,7 +899,7 @@ class TJDictionary;
     /// <param name="file_path">The source file we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse_file(const TJCHAR* file_path, const parse_options& parse_options = {});
+    static TJValue* parse_file(const TJCHAR* file_path, const parse_options& parse_options);
 
     /// <summary>
     /// Write a value to a file.
@@ -892,6 +919,8 @@ class TJDictionary;
     /// <param name="parse_options"></param>
     /// <returns></returns>
     static TJValue* internal_parse(const TJCHAR* source, const parse_options& parse_options);
+    static TJValue* internal_parse(const TJCHAR* source, const parse_options& parse_options, bool use_default_options);
+    static TJValue* internal_parse_file(const TJCHAR* file_path, const parse_options& parse_options, bool use_default_options);
 
     /// <summary>
     /// Write a value to a file.
@@ -1697,6 +1726,7 @@ class TJDictionary;
 
     TJValue* internal_move() override;
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// Move the value ownership to the members.
     /// The caller will _not_ delete!
@@ -1706,6 +1736,9 @@ class TJDictionary;
     static TJValueObject* move(TJDICTIONARY*& members);
     static TJValueObject* move(TJDICTIONARY*& members, const parse_options& options);
     static TJValueObject* move(TJDICTIONARY*& members, const shared_parse_options& options);
+#else
+    bool set_or_replace_member(TJMember* member);
+#endif
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
@@ -1727,8 +1760,38 @@ class TJDictionary;
       set_floats<V>(key, values);
     }
 
+#if TJ_INCLUDE_STDVECTOR == 1
     // All the key value pairs in this object.
     TJDICTIONARY* _members;
+#else
+    enum : unsigned int
+    {
+      TJ_OBJECT_INLINE_CAPACITY = 8u,
+      TJ_OBJECT_HASH_EMPTY = 0xFFFFFFFFu
+    };
+
+    TJMember** _members;
+    unsigned int* _hash_table_cs;
+    mutable unsigned int* _hash_table_ci;
+    unsigned int _member_count;
+    unsigned int _member_capacity;
+    unsigned int _hash_capacity_cs;
+    unsigned int _hash_count_cs;
+    mutable unsigned int _hash_capacity_ci;
+    mutable unsigned int _hash_count_ci;
+    TJMember* _inline_members[TJ_OBJECT_INLINE_CAPACITY];
+
+    void grow_members();
+    void reserve_members(unsigned int required_capacity);
+    void free_hash_table_ci() const;
+    void allocate_and_build_hash_table_cs(unsigned int new_capacity);
+    void rebuild_hash_table_cs();
+    void insert_hash_cs(const TJCHAR* key, unsigned int value_index);
+    void allocate_and_build_hash_table_ci(unsigned int new_capacity) const;
+    void insert_hash_ci(const TJCHAR* key, unsigned int value_index);
+    unsigned int find_index_cs(const TJCHAR* key) const;
+    unsigned int find_index_ci(const TJCHAR* key) const;
+#endif
 
     void move_member_to_members(TJMember* member);
     void free_members();
@@ -1881,6 +1944,7 @@ class TJDictionary;
 
     TJValue* internal_move() override;
 
+#if TJ_INCLUDE_STDVECTOR == 1
     /// <summary>
     /// Move the value ownership to the values.
     /// The caller will _not_ delete!
@@ -1890,6 +1954,9 @@ class TJDictionary;
     static TJValueArray* move(TJLIST*& values);
     static TJValueArray* move(TJLIST*& values, const parse_options& options);
     static TJValueArray* move(TJLIST*& values, const shared_parse_options& options);
+#else
+    void append_parsed(TJValue* value);
+#endif
 
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
     
@@ -1899,8 +1966,23 @@ class TJDictionary;
     virtual TJValue& internal_at(int index) override;
 
   private:
-    // All the key value pairs in this object.
+#if TJ_INCLUDE_STDVECTOR == 1
+    // All the values in this array.
     TJLIST* _values;
+#else
+    enum : unsigned int
+    {
+      TJ_ARRAY_INLINE_CAPACITY = 4u
+    };
+
+    TJValue** _values;
+    unsigned int _count;
+    unsigned int _capacity;
+    TJValue* _inline_values[TJ_ARRAY_INLINE_CAPACITY];
+
+    void grow_values();
+    void reserve_values(unsigned int required_capacity);
+#endif
 
     void free_values();
     void build_item_positions() const;
@@ -2120,8 +2202,6 @@ class TJDictionary;
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
-    void make_string_if_needed() const;
-    mutable TJCHAR* _string;
     unsigned long long _number;
     unsigned long long _fraction;
     unsigned int _fraction_exponent;
@@ -2155,8 +2235,6 @@ class TJDictionary;
     void internal_dump(internal_dump_configuration& configuration, unsigned int indent_depth) const override;
 
   private:
-    void make_string_if_needed() const;
-    mutable TJCHAR* _string;
     unsigned long long _number;
     unsigned long long _fraction;
     unsigned int _fraction_exponent;
