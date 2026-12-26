@@ -2,6 +2,7 @@
 // Florent Guelfucci licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 #include <gtest/gtest.h>
+#include <cstdio>
 #include <limits>
 #include <string>
 #include <vector>
@@ -1125,6 +1126,144 @@ TEST(TestPerformanceP12, ParsedSmallAndLargeObjectsAndErrors)
   // Malformed objects (inline and heap counts) must fail cleanly without leaking.
   ASSERT_EQ(nullptr, TinyJSON::TJ::parse("{\"a\":1,\"b\":}"));
   ASSERT_EQ(nullptr, TinyJSON::TJ::parse("{\"k0\":0,\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":}"));
+}
+
+TEST(TestPerformanceP9, DefaultParseAndParse5UseDefaultBehaviourAndAllowSetParseOptions)
+{
+  // 1-arg TJ::parse uses the zero-atomic default options path.
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse(R"({"nested":{"num":42,"arr":[1,2,3],"flag":true,"empty":null,"text":"hello"}})");
+  ASSERT_NE(nullptr, root);
+  auto* obj = dynamic_cast<TinyJSON::TJValueObject*>(root);
+  ASSERT_NE(nullptr, obj);
+  const auto* nested = dynamic_cast<const TinyJSON::TJValueObject*>(obj->try_get_value("nested"));
+  ASSERT_NE(nullptr, nested);
+  ASSERT_EQ(42, nested->get_number("num"));
+  ASSERT_STREQ("hello", nested->get_string("text"));
+
+  // Default options are non-throwing and non-strict.
+  ASSERT_NO_THROW(nested->get_number("missing"));
+  ASSERT_EQ(0, nested->get_number("missing"));
+
+  // Calling set_parse_options later must still allocate and propagate options to all descendants.
+  int error_count = 0;
+  TinyJSON::parse_options strict_opts = {};
+  strict_opts.strict = true;
+  strict_opts.throw_exception = true;
+  strict_opts.callback_function = [&error_count](TinyJSON::parse_options::message_type type, const char*, int, int)
+  {
+    if (type == TinyJSON::parse_options::message_type::error || type == TinyJSON::parse_options::message_type::fatal)
+    {
+      ++error_count;
+    }
+  };
+  root->set_parse_options(strict_opts);
+  ASSERT_THROW(nested->get_number("missing"), TinyJSON::TJParseException);
+  ASSERT_GT(error_count, 0);
+  delete root;
+
+  // 1-arg TJ::parse5 uses the zero-atomic default JSON5 options path.
+  TinyJSON::TJValue* root5 = TinyJSON::TJ::parse5("{ /* comment */ unquoted: 'val', hex: 0x10, trailing: [1, 2,], }");
+  ASSERT_NE(nullptr, root5);
+  auto* obj5 = dynamic_cast<TinyJSON::TJValueObject*>(root5);
+  ASSERT_NE(nullptr, obj5);
+  ASSERT_STREQ("val", obj5->get_string("unquoted"));
+  ASSERT_EQ(16, obj5->get_number("hex"));
+  ASSERT_NO_THROW(obj5->get_number("missing"));
+  root5->set_parse_options(strict_opts);
+  ASSERT_THROW(obj5->get_number("missing"), TinyJSON::TJParseException);
+  delete root5;
+}
+
+TEST(TestPerformanceP9, ExplicitParseOptionsRetainedAfterScopeExit)
+{
+  int callback_count = 0;
+  TinyJSON::TJValue* root = nullptr;
+  TinyJSON::TJValue* root5 = nullptr;
+  {
+    TinyJSON::parse_options opts = {};
+    opts.strict = true;
+    opts.throw_exception = true;
+    opts.callback_function = [&callback_count](TinyJSON::parse_options::message_type, const char*, int, int)
+    {
+      ++callback_count;
+    };
+    root = TinyJSON::TJ::parse(R"({"child":{"value":7}})", opts);
+    root5 = TinyJSON::TJ::parse5("{ child: { value: 9, }, }", opts);
+  }
+  ASSERT_NE(nullptr, root);
+  ASSERT_NE(nullptr, root5);
+
+  const auto* child = dynamic_cast<const TinyJSON::TJValueObject*>(dynamic_cast<const TinyJSON::TJValueObject*>(root)->try_get_value("child"));
+  const auto* child5 = dynamic_cast<const TinyJSON::TJValueObject*>(dynamic_cast<const TinyJSON::TJValueObject*>(root5)->try_get_value("child"));
+  ASSERT_NE(nullptr, child);
+  ASSERT_NE(nullptr, child5);
+  ASSERT_EQ(7, child->get_number("value"));
+  ASSERT_EQ(9, child5->get_number("value"));
+
+  ASSERT_THROW(child->get_number("absent"), TinyJSON::TJParseException);
+  ASSERT_THROW(child5->get_number("absent"), TinyJSON::TJParseException);
+  ASSERT_GE(callback_count, 2);
+
+  delete root;
+  delete root5;
+}
+
+TEST(TestPerformanceP9, IsValidAndParseFileDefaultAndExplicitOverloads)
+{
+  // 1-arg is_valid
+  ASSERT_TRUE(TinyJSON::TJ::is_valid(R"({"a":[1,2,3],"b":"ok"})"));
+  ASSERT_FALSE(TinyJSON::TJ::is_valid("{invalid}"));
+  ASSERT_FALSE(TinyJSON::TJ::is_valid("{unquoted: 1}"));
+
+  // 2-arg is_valid with custom specification, callback, and throw_exception
+  TinyJSON::parse_options json5_opts = {};
+  json5_opts.specification = TinyJSON::parse_options::json5_1_0_0;
+  ASSERT_TRUE(TinyJSON::TJ::is_valid("{unquoted: 1, /* c */ }", json5_opts));
+
+  int error_or_fatal_count = 0;
+  TinyJSON::parse_options throwing_opts = {};
+  throwing_opts.strict = true;
+  throwing_opts.throw_exception = true;
+  throwing_opts.callback_function = [&error_or_fatal_count](TinyJSON::parse_options::message_type type, const char*, int, int)
+  {
+    if (type == TinyJSON::parse_options::message_type::error || type == TinyJSON::parse_options::message_type::fatal)
+    {
+      ++error_or_fatal_count;
+    }
+  };
+  ASSERT_THROW(TinyJSON::TJ::is_valid("{bad}", throwing_opts), TinyJSON::TJParseException);
+  ASSERT_EQ(1, error_or_fatal_count);
+
+  // 1-arg and 2-arg parse_file
+  const char* temp_path = "test_p9_parse_file.json";
+  TinyJSON::TJValueObject to_write;
+  to_write.set_number("count", 123);
+  to_write.set_string("name", "p9");
+  ASSERT_TRUE(TinyJSON::TJ::write_file(temp_path, to_write));
+
+  TinyJSON::TJValue* parsed_default = TinyJSON::TJ::parse_file(temp_path);
+  ASSERT_NE(nullptr, parsed_default);
+  const auto* obj_default = dynamic_cast<const TinyJSON::TJValueObject*>(parsed_default);
+  ASSERT_NE(nullptr, obj_default);
+  ASSERT_EQ(123, obj_default->get_number("count"));
+  ASSERT_STREQ("p9", obj_default->get_string("name"));
+  ASSERT_NO_THROW(obj_default->get_number("missing"));
+  delete parsed_default;
+
+  TinyJSON::TJValue* parsed_explicit = TinyJSON::TJ::parse_file(temp_path, throwing_opts);
+  ASSERT_NE(nullptr, parsed_explicit);
+  const auto* obj_explicit = dynamic_cast<const TinyJSON::TJValueObject*>(parsed_explicit);
+  ASSERT_NE(nullptr, obj_explicit);
+  ASSERT_THROW(obj_explicit->get_number("missing"), TinyJSON::TJParseException);
+  delete parsed_explicit;
+
+  std::remove(temp_path);
+
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse_file("definitely_missing_p9_file.json"));
+  const int prev_errors = error_or_fatal_count;
+  ASSERT_EQ(nullptr, TinyJSON::TJ::parse_file("definitely_missing_p9_file.json", throwing_opts));
+  ASSERT_GT(error_or_fatal_count, prev_errors);
+  ASSERT_THROW(TinyJSON::TJ::parse_file(nullptr, throwing_opts), TinyJSON::TJParseException);
 }
 
 

@@ -61,6 +61,7 @@
 //           Replaced `fast_power_of_10` and `get_number_of_digits` to speed things up 
 // v0.2.13 - iterators, `at( ... )` and `operator[int]` no longer search from the start of the array/object for each item.
 // v0.2.14 - embedded inline small-array storage in TJValueArray (and Phase 2 performance optimisations).
+//           Added dedicated default-option overloads for `TJ::parse(source)
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 14;
@@ -842,9 +843,23 @@ namespace TinyJSON
     /// Return if the given source is valid or not.
     /// </summary>
     /// <param name="source"></param>
+    /// <returns></returns>
+    static bool is_valid(const TJCHAR* source);
+
+    /// <summary>
+    /// Return if the given source is valid or not.
+    /// </summary>
+    /// <param name="source"></param>
     /// <param name="parse_options"></param>
     /// <returns></returns>
-    static bool is_valid(const TJCHAR* source, const parse_options& parse_options = {});
+    static bool is_valid(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json string
+    /// </summary>
+    /// <param name="source">The source we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse(const TJCHAR* source);
 
     /// <summary>
     /// Parse a json string
@@ -852,7 +867,14 @@ namespace TinyJSON
     /// <param name="source">The source we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse(const TJCHAR* source, const parse_options& parse_options = {});
+    static TJValue* parse(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json5 string
+    /// </summary>
+    /// <param name="source">The source we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse5(const TJCHAR* source);
 
     /// <summary>
     /// Parse a json5 string
@@ -860,7 +882,14 @@ namespace TinyJSON
     /// <param name="source">The source we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse5(const TJCHAR* source, const parse_options& parse_options = {});
+    static TJValue* parse5(const TJCHAR* source, const parse_options& parse_options);
+
+    /// <summary>
+    /// Parse a json file
+    /// </summary>
+    /// <param name="file_path">The source file we are trying to parse.</param>
+    /// <returns></returns>
+    static TJValue* parse_file(const TJCHAR* file_path);
 
     /// <summary>
     /// Parse a json file
@@ -868,7 +897,7 @@ namespace TinyJSON
     /// <param name="file_path">The source file we are trying to parse.</param>
     /// <param name="parse_options">The option we want to use when parsing this.</param>
     /// <returns></returns>
-    static TJValue* parse_file(const TJCHAR* file_path, const parse_options& parse_options = {});
+    static TJValue* parse_file(const TJCHAR* file_path, const parse_options& parse_options);
 
     /// <summary>
     /// Write a value to a file.
@@ -888,6 +917,8 @@ namespace TinyJSON
     /// <param name="parse_options"></param>
     /// <returns></returns>
     static TJValue* internal_parse(const TJCHAR* source, const parse_options& parse_options);
+    static TJValue* internal_parse(const TJCHAR* source, const parse_options& parse_options, bool use_default_options);
+    static TJValue* internal_parse_file(const TJCHAR* file_path, const parse_options& parse_options, bool use_default_options);
 
     /// <summary>
     /// Write a value to a file.

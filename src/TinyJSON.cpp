@@ -446,9 +446,11 @@ namespace TinyJSON
   class ParseResult
   {
   public:
-    ParseResult(const parse_options& parse_options) :
+    ParseResult(const parse_options& parse_options, bool use_default_options = false) :
       _exception_message(nullptr),
       _options(parse_options),
+      _shared_options(),
+      _use_default_options(use_default_options),
       _depth(0),
       _source_begin(nullptr),
       _line(-1),
@@ -572,7 +574,7 @@ namespace TinyJSON
 
     const std::shared_ptr<const parse_options>& shared_options() const
     {
-      if (!_shared_options)
+      if (!_use_default_options && !_shared_options)
       {
         _shared_options = std::make_shared<const parse_options>(_options);
       }
@@ -592,6 +594,7 @@ namespace TinyJSON
     char* _exception_message;
     const parse_options& _options;
     mutable std::shared_ptr<const parse_options> _shared_options;
+    bool _use_default_options;
     unsigned int _depth;
     const TJCHAR* _source_begin;
     int _line;
@@ -3800,13 +3803,47 @@ namespace TinyJSON
     return internal_write_file(file_path, root, write_options);
   }
 
+  static parse_options make_default_json5_parse_options()
+  {
+    parse_options options = {};
+    options.specification = parse_options::json5_1_0_0;
+    return options;
+  }
+
+  static const parse_options& get_default_parse_options()
+  {
+    static const parse_options options = {};
+    return options;
+  }
+
+  static const parse_options& get_default_json5_parse_options()
+  {
+    static const parse_options options = make_default_json5_parse_options();
+    return options;
+  }
+
   /// <summary>
   /// Parse a json file
   /// </summary>
-  /// <param name="source">The source file we are trying to parse.</param>
+  /// <param name="file_path">The source file we are trying to parse.</param>
+  /// <returns></returns>
+  TJValue* TJ::parse_file(const TJCHAR* file_path)
+  {
+    return internal_parse_file(file_path, get_default_parse_options(), true);
+  }
+
+  /// <summary>
+  /// Parse a json file
+  /// </summary>
+  /// <param name="file_path">The source file we are trying to parse.</param>
   /// <param name="parse_options">The option we want to use when parsing this.</param>
   /// <returns></returns>
   TJValue* TJ::parse_file(const TJCHAR* file_path, const parse_options& parse_options)
+  {
+    return internal_parse_file(file_path, parse_options, false);
+  }
+
+  TJValue* TJ::internal_parse_file(const TJCHAR* file_path, const parse_options& parse_options, bool use_default_options)
   {
     // sanity check
     if (nullptr == file_path)
@@ -3860,7 +3897,7 @@ namespace TinyJSON
     try
     {
       // parse the file.
-      auto value = internal_parse(buffer, parse_options);
+      auto value = internal_parse(buffer, parse_options, use_default_options);
 
       // get rid of the buffer
       delete[] buffer;
@@ -3882,18 +3919,46 @@ namespace TinyJSON
   /// Parse a json string
   /// </summary>
   /// <param name="source">The source we are trying to parse.</param>
-  /// <param name="options">The option we want to use when parsing this.</param>
-  /// <returns></parse_options>
+  /// <returns></returns>
+  TJValue* TJ::parse(const TJCHAR* source)
+  {
+    return internal_parse(source, get_default_parse_options(), true);
+  }
+
+  /// <summary>
+  /// Parse a json string
+  /// </summary>
+  /// <param name="source">The source we are trying to parse.</param>
+  /// <param name="parse_options">The option we want to use when parsing this.</param>
+  /// <returns></returns>
   TJValue* TJ::parse(const TJCHAR* source, const parse_options& parse_options)
   {
-    return internal_parse(source, parse_options);
+    return internal_parse(source, parse_options, false);
+  }
+
+  TJValue* TJ::parse5(const TJCHAR* source)
+  {
+    return internal_parse(source, get_default_json5_parse_options(), true);
   }
 
   TJValue* TJ::parse5(const TJCHAR* source, const parse_options& parse_options)
   {
     TinyJSON::parse_options options = parse_options;
     options.specification = TinyJSON::parse_options::json5_1_0_0;
-    return internal_parse(source, options);
+    return internal_parse(source, options, false);
+  }
+
+  /// <summary>
+  /// Return if the given source is valid or not.
+  /// </summary>
+  /// <param name="source"></param>
+  /// <returns></returns>
+  bool TJ::is_valid(const TJCHAR* source)
+  {
+    auto* tj_value = internal_parse(source, get_default_parse_options(), true);
+    auto is_valid = tj_value != nullptr;
+    delete tj_value;
+    return is_valid;
   }
 
   /// <summary>
@@ -3904,7 +3969,7 @@ namespace TinyJSON
   /// <returns></returns>
   bool TJ::is_valid(const TJCHAR* source, const parse_options& parse_options)
   {
-    auto* tj_value = internal_parse(source, parse_options);
+    auto* tj_value = internal_parse(source, parse_options, true);
     auto is_valid = tj_value != nullptr;
     delete tj_value;
     return is_valid;
@@ -3919,8 +3984,13 @@ namespace TinyJSON
   /// <returns></returns>
   TJValue* TJ::internal_parse(const TJCHAR* source, const parse_options& parse_options)
   {
+    return internal_parse(source, parse_options, false);
+  }
+
+  TJValue* TJ::internal_parse(const TJCHAR* source, const parse_options& parse_options, bool use_default_options)
+  {
     // sanity check
-    ParseResult parse_result(parse_options);
+    ParseResult parse_result(parse_options, use_default_options);
     if (nullptr == source)
     {
 

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incremented version to 0.2.14.
 - Embedded array storage directly inside `TJValueArray` with a 4-element inline small-array buffer (removing the separate `TJList` heap allocation when `TJ_INCLUDE_STDVECTOR == 0`), eliminating 1–2 heap allocations per array (zero backing-array allocations for arrays of up to 4 elements), and pre-reserving capacity on copy/clone/`add_numbers`/`add_floats`.
 - Embedded member/dictionary storage directly inside `TJValueObject` with an 8-element inline small-object buffer (removing the separate `TJDictionary` heap allocation when `TJ_INCLUDE_STDVECTOR == 0`), eliminating 1–2 heap allocations per object (zero backing-array/hash allocations for objects of up to 8 keys), and pre-reserving member + hash capacity on copy/clone.
+- Added dedicated default-option overloads for `TJ::parse(source)`, `TJ::parse5(source)`, `TJ::parse_file(file_path)`, and `TJ::is_valid(source)` that leave each parsed node's `std::shared_ptr<const parse_options>` empty (falling back to static default options), eliminating the per-parse `shared_ptr` allocation and all per-node atomic reference-count increments/decrements on default parses and destruction.
 
 ### Added
 - Benchmarks against nlohmann/json, RapidJSON, simdjson and yyjson, and between the versions of TinyJSON, see [BENCHMARKS.md](BENCHMARKS.md). They are a separate project in `benchmarks/` and are not needed to build TinyJSON.
