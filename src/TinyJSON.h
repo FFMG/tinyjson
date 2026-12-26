@@ -62,8 +62,8 @@
 // v0.2.13 - iterators, `at( ... )` and `operator[int]` no longer search from the start of the array/object for each item.
 // v0.2.14 - embedded inline small-array storage in TJValueArray (and Phase 2 performance optimisations).
 //           Added dedicated default-option overloads for `TJ::parse(source)
-//           Eliminated per - node heap allocations and cached `_string` pointers on `TJValueNumberFloat` and `TJValueNumberExponent` (shrinking both by 8 bytes) by formatting floats, exponents, and integers directly into the dump buffer with a 2 - digit lookup table(`00`–`99`).
-//           Optimised `dump()` / `internal_dump()` hot loops with a pre - tiled 64 - character indentation cache, deferred single null - termination at the end of `dump()`, batched capacity checks(`append_member_prefix` and combined separator / newline writes), and a 256 - byte string - escaping lookup table with a single - reserve fast path for unescaped strings.
+//           Eliminated per - node heap allocations and cached `_string` pointers on `TJValueNumberFloat` and `TJValueNumberExponent` (shrinking both by 8 bytes) by formatting floats, exponents, and integers directly into the dump buffer with a 2 digit lookup table.
+//           Optimised `dump()` / `internal_dump()` hot loops with a pre-tiled 64 character indentation cache, deferred single null termination at the end of `dump()`, batched capacity checks(`append_member_prefix` and combined separator / newline writes), and a 256 byte string escaping lookup table with a single reserve fast path for unescaped strings.
 static const short TJ_VERSION_MAJOR = 0;
 static const short TJ_VERSION_MINOR = 2;
 static const short TJ_VERSION_PATCH = 14;
