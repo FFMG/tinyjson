@@ -1266,6 +1266,151 @@ TEST(TestPerformanceP9, IsValidAndParseFileDefaultAndExplicitOverloads)
   ASSERT_THROW(TinyJSON::TJ::parse_file(nullptr, throwing_opts), TinyJSON::TJParseException);
 }
 
+TEST(TestPerformanceP10, DirectFloatAndExponentDumpingEdgeCases)
+{
+  // Direct float formatting: leading zeros, negatives, zero, very many leading zeros, special JSON5 values.
+  TinyJSON::TJValueNumberFloat f1(12, 45, 4, true);
+  ASSERT_STREQ("-12.0045", f1.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("-12.0045", f1.dump_string());
+
+  TinyJSON::TJValueNumberFloat f1_copy(f1);
+  TinyJSON::TJValueNumberFloat f1_assigned(0.0L);
+  f1_assigned = f1_copy;
+  TinyJSON::TJValueNumberFloat f1_moved(std::move(f1_copy));
+  ASSERT_STREQ("-12.0045", f1_assigned.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("-12.0045", f1_moved.dump(TinyJSON::formatting::minify));
+
+  // Float with > 64 leading fractional zeros (must format directly into dump buffer without fixed-size overflow).
+  TinyJSON::TJValueNumberFloat f_tiny(0, 7, 70, false);
+  const std::string expected_tiny = "0." + std::string(69, '0') + "7";
+  ASSERT_STREQ(expected_tiny.c_str(), f_tiny.dump(TinyJSON::formatting::minify));
+
+  // NaN / Infinity / -Infinity
+  TinyJSON::TJValueNumberFloat f_nan(std::numeric_limits<long double>::quiet_NaN());
+  TinyJSON::TJValueNumberFloat f_inf(std::numeric_limits<long double>::infinity());
+  TinyJSON::TJValueNumberFloat f_ninf(-std::numeric_limits<long double>::infinity());
+  ASSERT_STREQ("NaN", f_nan.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("Infinity", f_inf.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("-Infinity", f_ninf.dump(TinyJSON::formatting::minify));
+
+  // Direct exponent formatting: with/without fraction, leading zeros, positive/negative/zero exponent.
+  TinyJSON::TJValueNumberExponent e1(12, 45, 4, 12, true);
+  ASSERT_STREQ("-12.0045e+12", e1.dump(TinyJSON::formatting::minify));
+  TinyJSON::TJValueNumberExponent e2(5, 0, 0, -3, false);
+  ASSERT_STREQ("5e-3", e2.dump(TinyJSON::formatting::minify));
+  TinyJSON::TJValueNumberExponent e3(1, 25, 2, 0, false);
+  ASSERT_STREQ("1.25e+0", e3.dump(TinyJSON::formatting::minify));
+
+  TinyJSON::TJValueNumberExponent e1_copy(e1);
+  TinyJSON::TJValueNumberExponent e1_moved(std::move(e1_copy));
+  ASSERT_STREQ("-12.0045e+12", e1_moved.dump(TinyJSON::formatting::minify));
+
+  // 2-digit lookup table integer boundaries (0, 1-digit, 2-digit, 3-digit, max uint64, min/max int64).
+  TinyJSON::TJValueNumberInt i_zero(0ULL, false);
+  TinyJSON::TJValueNumberInt i_one(7ULL, false);
+  TinyJSON::TJValueNumberInt i_two(42ULL, true);
+  TinyJSON::TJValueNumberInt i_three(105ULL, false);
+  TinyJSON::TJValueNumberInt i_max(18446744073709551615ULL, false);
+  TinyJSON::TJValueNumberInt i_llmin(9223372036854775808ULL, true);
+  ASSERT_STREQ("0", i_zero.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("7", i_one.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("-42", i_two.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("105", i_three.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("18446744073709551615", i_max.dump(TinyJSON::formatting::minify));
+  ASSERT_STREQ("-9223372036854775808", i_llmin.dump(TinyJSON::formatting::minify));
+}
+
+TEST(TestPerformanceP13, DeepIndentationCacheBoundaryAndCustomIndents)
+{
+  // Build a nested array of depth 40 (80 chars of 2-space indent, crossing the 64-char indent cache).
+  std::string deep_json;
+  for (int i = 0; i < 40; ++i)
+  {
+    deep_json += "{\"a\":[";
+  }
+  deep_json += "1";
+  for (int i = 0; i < 40; ++i)
+  {
+    deep_json += "]}";
+  }
+
+  TinyJSON::parse_options opts = {};
+  opts.max_depth = 100;
+  TinyJSON::TJValue* root = TinyJSON::TJ::parse(deep_json.c_str(), opts);
+  ASSERT_NE(nullptr, root);
+
+  // Minified round-trip
+  ASSERT_STREQ(deep_json.c_str(), root->dump(TinyJSON::formatting::minify));
+
+  // Default 2-space indent (depth 80 -> 160 spaces, multi-chunk cache copy)
+  const char* dumped_2 = root->dump(TinyJSON::formatting::indented, "  ");
+  ASSERT_NE(nullptr, dumped_2);
+  TinyJSON::TJValue* reparsed_2 = TinyJSON::TJ::parse(dumped_2, opts);
+  ASSERT_NE(nullptr, reparsed_2);
+  ASSERT_STREQ(deep_json.c_str(), reparsed_2->dump(TinyJSON::formatting::minify));
+  delete reparsed_2;
+
+  // 1-char tab indent
+  const char* dumped_tab = root->dump(TinyJSON::formatting::indented, "\t");
+  ASSERT_NE(nullptr, dumped_tab);
+  TinyJSON::TJValue* reparsed_tab = TinyJSON::TJ::parse(dumped_tab, opts);
+  ASSERT_NE(nullptr, reparsed_tab);
+  ASSERT_STREQ(deep_json.c_str(), reparsed_tab->dump(TinyJSON::formatting::minify));
+  delete reparsed_tab;
+
+  // 3-char indent (non-power-of-2 cache tile size: 63)
+  const char* dumped_3 = root->dump(TinyJSON::formatting::indented, "   ");
+  ASSERT_NE(nullptr, dumped_3);
+  TinyJSON::TJValue* reparsed_3 = TinyJSON::TJ::parse(dumped_3, opts);
+  ASSERT_NE(nullptr, reparsed_3);
+  ASSERT_STREQ(deep_json.c_str(), reparsed_3->dump(TinyJSON::formatting::minify));
+  delete reparsed_3;
+
+  // Custom indent longer than the 64-char cache (exercises uncached fallback cleanly)
+  const std::string long_indent(70, ' ');
+  TinyJSON::TJValueObject simple;
+  simple.set_number("x", 1);
+  const char* dumped_long = simple.dump(TinyJSON::formatting::indented, long_indent.c_str());
+  ASSERT_NE(nullptr, dumped_long);
+  const std::string expected_long = "{\n" + long_indent + "\"x\": 1\n}";
+  ASSERT_STREQ(expected_long.c_str(), dumped_long);
+
+  delete root;
+}
+
+TEST(TestPerformanceP13, StringEscapingTableAndUnescapedFastPath)
+{
+  TinyJSON::TJValueObject obj;
+  obj.set_string("empty", "");
+  obj.set_string("plain", "Hello, world! 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  obj.set_string("all_escapes", "\"\\/\b\f\n\r\t");
+  obj.set_string("mixed", "start\"mid\\end/line\n\ttab\r\b\f!");
+  const std::string long_plain(1500, 'a');
+  const std::string long_escaped = std::string(600, 'b') + "\"\\\n" + std::string(600, 'c');
+  obj.set_string("long_plain", long_plain.c_str());
+  obj.set_string("long_escaped", long_escaped.c_str());
+
+  const char* dumped = obj.dump(TinyJSON::formatting::minify);
+  ASSERT_NE(nullptr, dumped);
+
+  TinyJSON::TJValue* reparsed = TinyJSON::TJ::parse(dumped);
+  ASSERT_NE(nullptr, reparsed);
+  const auto* reparsed_obj = dynamic_cast<const TinyJSON::TJValueObject*>(reparsed);
+  ASSERT_NE(nullptr, reparsed_obj);
+  ASSERT_STREQ("", reparsed_obj->get_string("empty"));
+  ASSERT_STREQ("Hello, world! 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ", reparsed_obj->get_string("plain"));
+  ASSERT_STREQ("\"\\/\b\f\n\r\t", reparsed_obj->get_string("all_escapes"));
+  ASSERT_STREQ("start\"mid\\end/line\n\ttab\r\b\f!", reparsed_obj->get_string("mixed"));
+  ASSERT_STREQ(long_plain.c_str(), reparsed_obj->get_string("long_plain"));
+  ASSERT_STREQ(long_escaped.c_str(), reparsed_obj->get_string("long_escaped"));
+
+  // dump_string() must emit raw unescaped text without quotes and properly null-terminated.
+  TinyJSON::TJValueString s("raw\"text\\here");
+  ASSERT_STREQ("raw\"text\\here", s.dump_string());
+
+  delete reparsed;
+}
+
 
 
 
